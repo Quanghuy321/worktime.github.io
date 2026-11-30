@@ -18863,6 +18863,97 @@ canvas {
     }
 }
 
+@media (max-width: 760px) {
+    #page-adminAttendance .table-container {
+        overflow: visible;
+        padding: 0 12px 14px;
+    }
+
+    #page-adminAttendance table {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        table-layout: auto;
+    }
+
+    #page-adminAttendance thead {
+        display: none;
+    }
+
+    #page-adminAttendance tbody {
+        display: grid;
+        gap: 12px;
+    }
+
+    #page-adminAttendance tbody tr {
+        display: block;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, .04);
+    }
+
+    #page-adminAttendance tbody td {
+        display: grid;
+        grid-template-columns: minmax(84px, 30%) minmax(0, 1fr);
+        align-items: start;
+        gap: 10px;
+        width: 100% !important;
+        height: auto;
+        min-height: 42px;
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid #edf2f7;
+        text-align: left !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+    }
+
+    #page-adminAttendance tbody td::before {
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .03em;
+        text-transform: uppercase;
+    }
+
+    #page-adminAttendance tbody td:nth-child(1)::before { content: "Ngày"; }
+    #page-adminAttendance tbody td:nth-child(2)::before { content: "Nhân viên"; }
+    #page-adminAttendance tbody td:nth-child(3)::before { content: "Email"; }
+    #page-adminAttendance tbody td:nth-child(4)::before { content: "Ca"; }
+    #page-adminAttendance tbody td:nth-child(5)::before { content: "Giờ vào"; }
+    #page-adminAttendance tbody td:nth-child(6)::before { content: "Giờ ra"; }
+    #page-adminAttendance tbody td:nth-child(7)::before { content: "Địa chỉ"; }
+    #page-adminAttendance tbody td:nth-child(8)::before { content: "Trạng thái"; }
+    #page-adminAttendance tbody td:nth-child(9)::before { content: "Thao tác"; }
+
+    #page-adminAttendance tbody td:last-child {
+        border-bottom: 0;
+    }
+
+    #page-adminAttendance .attendance-row-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 7px;
+    }
+
+    #page-adminAttendance td:nth-child(9) .btn {
+        min-height: 36px;
+        padding: 7px 10px;
+        font-size: 11px;
+    }
+
+    #page-adminAttendance tbody td:only-child {
+        display: block;
+    }
+
+    #page-adminAttendance tbody td:only-child::before {
+        content: none;
+    }
+}
+
 #payrollPrintArea {
     display: none;
 }
