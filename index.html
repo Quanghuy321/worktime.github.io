@@ -7044,12 +7044,6 @@ th {
             </section>
 
             <section class="content-card" style="margin-bottom: 20px;">
-                <div class="card-header"><div><h3>Vị trí chấm công</h3><p>Chỉ chấm công được khi bạn ở trong khu vực GPS do quản trị viên thiết lập.</p></div></div>
-                <p id="attendanceGeofenceStatus" role="status" style="margin: 0; color: #475569;">Đang kiểm tra vị trí GPS…</p>
-                <small style="display:block;margin-top:8px;color:#64748b;">Ứng dụng chỉ lấy vị trí khi bạn bấm chấm công; không theo dõi liên tục.</small>
-            </section>
-
-            <section class="content-card" style="margin-bottom: 20px;">
                 <div class="card-header"><div><h3>Địa chỉ chấm công</h3><p>Địa chỉ được ghi nhận khi chấm công vào/ra.</p></div></div>
                 <div id="myAttendanceAddressStatus" role="status" style="margin: 0; color: #64748b;">Chưa có vị trí GPS trong bản ghi chấm công này.</div>
                 <small style="display:block;margin-top:8px;color:#64748b;">Vị trí được xác định bằng GPS khi bạn chấm công.</small>
@@ -18713,6 +18707,159 @@ input[type="reset"]:disabled {
     #page-adminPayroll .payroll-day-edit:hover,
     #page-adminPayroll .payroll-holiday-toggle:hover {
         transform: none;
+    }
+}
+
+/* Responsive layout refinements for employee and admin pages. */
+*,
+*::before,
+*::after {
+    min-width: 0;
+}
+
+img,
+svg,
+video,
+canvas {
+    max-width: 100%;
+}
+
+@media (min-width: 821px) {
+    .main-content {
+        padding: clamp(24px, 3vw, 42px);
+    }
+
+    .page-content,
+    .page-header {
+        width: 100%;
+    }
+}
+
+@media (max-width: 820px) {
+    .main-content {
+        width: 100%;
+        padding: 18px 16px 28px;
+    }
+
+    .page-header {
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .page-header h1 {
+        font-size: clamp(20px, 5vw, 25px);
+        line-height: 1.25;
+    }
+
+    .content-card {
+        max-width: 100%;
+    }
+
+    .table-container,
+    .table-wrapper,
+    .salary-advance-table-wrap,
+    .my-payroll-table-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 600px) {
+    .main-content {
+        padding: 14px 12px 24px;
+    }
+
+    .mobile-header {
+        height: 58px;
+        padding-inline: 12px;
+    }
+
+    .mobile-header-brand strong {
+        font-size: 15px;
+    }
+
+    .page-header {
+        margin-bottom: 14px;
+    }
+
+    .page-header p {
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+    .content-card {
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    .card-header {
+        gap: 8px;
+    }
+
+    .card-header h3 {
+        font-size: 17px;
+        line-height: 1.35;
+    }
+
+    .attendance-hero {
+        padding: 20px 16px;
+        border-radius: 18px;
+    }
+
+    .attendance-clock span {
+        font-size: clamp(34px, 10vw, 42px);
+    }
+
+    .attendance-button {
+        min-height: 68px;
+        padding: 14px;
+        border-radius: 15px;
+        font-size: 16px;
+    }
+
+    #attendanceGeofenceStatus,
+    #myAttendanceAddressStatus {
+        overflow-wrap: anywhere;
+        line-height: 1.55;
+        font-size: 15px !important;
+    }
+
+    input,
+    select,
+    textarea {
+        max-width: 100%;
+    }
+
+    .header-actions,
+    .filter-group {
+        gap: 8px;
+    }
+
+    .header-actions > *,
+    .filter-group > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 380px) {
+    .main-content {
+        padding-inline: 10px;
+    }
+
+    .content-card {
+        padding: 14px;
+    }
+
+    .attendance-button {
+        min-height: 60px;
+        font-size: 15px;
     }
 }
 
