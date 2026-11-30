@@ -7915,6 +7915,9 @@ th {
                         <label for="employeeEditPhone">Số điện thoại
                             <input id="employeeEditPhone" type="tel" maxlength="30">
                         </label>
+                        <label for="employeeEditCode">Mã nhân viên / mã máy
+                            <input id="employeeEditCode" type="text" maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off">
+                        </label>
                         <label for="employeeEditDepartment">Phòng ban
                             <select id="employeeEditDepartment" required>
                                 <option value="IT">Công nghệ thông tin</option>
@@ -7968,6 +7971,9 @@ th {
                         </label>
                         <label for="employeeCreatePhone">Số điện thoại
                             <input id="employeeCreatePhone" type="tel" maxlength="30">
+                        </label>
+                        <label for="employeeCreateCode">Mã nhân viên / mã máy
+                            <input id="employeeCreateCode" type="text" maxlength="64" pattern="[A-Za-z0-9._-]+" autocomplete="off">
                         </label>
                         <label for="employeeCreateDepartment">Phòng ban
                             <select id="employeeCreateDepartment" required>
@@ -8348,15 +8354,15 @@ const workTimeAuth = firebase.auth();
 
 
 // ============================================================
-// 4. TẮT PERSISTENCE
+// 4. LƯU PHIÊN ĐĂNG NHẬP
 // ============================================================
-// Không lưu phiên đăng nhập khi người dùng reload trang.
-// Khi mở lại trang sẽ yêu cầu đăng nhập lại.
+// Giữ phiên đăng nhập khi tải lại hoặc mở lại trang.
+// Người dùng đăng xuất bằng nút Đăng xuất.
 // ============================================================
 
 const persistenceReady =
     workTimeAuth
-        .setPersistence(firebase.auth.Auth.Persistence.NONE)
+        .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
         .catch(function (error) {
 
             console.error(
@@ -12955,6 +12961,16 @@ async function loadAdminDashboard() {
    NHÂN VIÊN
 ===================================================== */
 
+async function ensureUniqueEmployeeCode(employeeCode, exceptUid = "") {
+    if (!employeeCode) return;
+    const snapshot = await db.ref("users").orderByChild("employeeCode").equalTo(employeeCode).once("value");
+    let duplicate = false;
+    snapshot.forEach((child) => {
+        if (child.key !== exceptUid && child.val()?.status !== "deleted") duplicate = true;
+    });
+    if (duplicate) throw new Error("Mã nhân viên này đã được gán cho tài khoản khác.");
+}
+
 function canManageEmployee(profile, uid) {
     if (!isAdmin() || !profile || profile.status === "deleted") {
         return false;
@@ -12987,6 +13003,7 @@ async function openEmployeeEdit(uid) {
         setText("employeeEditTitle", `Chỉnh sửa: ${profile.name || profile.email || "Nhân viên"}`);
         $("employeeEditName").value = profile.name || "";
         $("employeeEditPhone").value = profile.phone || "";
+        $("employeeEditCode").value = profile.employeeCode || "";
         $("employeeEditDepartment").value = profile.department || "OTHER";
         $("employeeEditPosition").value = profile.position || "Nhân viên";
         $("employeeEditShift").value = profile.shift === "night" ? "night" : "day";
@@ -13024,6 +13041,7 @@ async function saveEmployeeEdit(event) {
     const updates = {
         name: $("employeeEditName").value.trim(),
         phone: $("employeeEditPhone").value.trim(),
+        employeeCode: $("employeeEditCode").value.trim().toUpperCase(),
         department: $("employeeEditDepartment").value,
         position: $("employeeEditPosition").value.trim(),
         shift: $("employeeEditShift").value
@@ -13041,6 +13059,7 @@ async function saveEmployeeEdit(event) {
             throw new Error("Bạn không còn quyền chỉnh sửa tài khoản này.");
         }
 
+        await ensureUniqueEmployeeCode(updates.employeeCode, uid);
         const canChangeRole =
             uid !== currentUser?.uid &&
             (
@@ -13148,12 +13167,19 @@ async function createEmployeeAccount(event) {
         name: $("employeeCreateName").value.trim(),
         email: $("employeeCreateEmail").value.trim().toLowerCase(),
         phone: $("employeeCreatePhone").value.trim(),
+        employeeCode: $("employeeCreateCode").value.trim().toUpperCase(),
         department: $("employeeCreateDepartment").value,
         position: $("employeeCreatePosition").value.trim(),
         shift: $("employeeCreateShift").value
     };
     if (!profile.name || !profile.email || !profile.position) {
         setText(errorElement.id, "Vui lòng nhập họ tên, email và chức vụ.");
+        return;
+    }
+    try {
+        await ensureUniqueEmployeeCode(profile.employeeCode);
+    } catch (error) {
+        setText(errorElement.id, error.message);
         return;
     }
     if (!window.crypto?.getRandomValues) {
