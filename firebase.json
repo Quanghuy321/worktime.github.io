@@ -14,7 +14,7 @@
       "**/*rules.json",
       "**/*.rules",
       "**/*debug.log",
-      "**/AVATAR-MIGRATION.md",
+      "**/*.md",
       "**/salary-advances.example.json"
     ]
   },

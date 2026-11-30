@@ -45,15 +45,13 @@ const workTimeAuth = firebase.auth();
 
 
 // ============================================================
-// 4. LƯU PHIÊN ĐĂNG NHẬP
-// ============================================================
-// Giữ phiên đăng nhập khi tải lại hoặc mở lại trang.
-// Người dùng đăng xuất bằng nút Đăng xuất.
+// 4. AUTH PERSISTENCE
+// No persistence: sign-in is cleared when the page reloads.
 // ============================================================
 
 const persistenceReady =
     workTimeAuth
-        .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
+        .setPersistence(firebase.auth.Auth.Persistence.NONE)
         .catch(function (error) {
 
             console.error(
