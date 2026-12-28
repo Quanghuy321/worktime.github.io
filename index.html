@@ -7038,13 +7038,33 @@ th {
             </div>
 
             <section class="content-card" style="margin: 16px 0 20px;">
-                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Chụp ảnh tại nơi làm việc hoặc chọn ảnh có sẵn. Mỗi lần vào/ra cần một ảnh.</p></div></div>
-                <input id="attendancePhotoInput" type="file" accept="image/*" capture="user" class="hidden" aria-label="Chụp hoặc chọn ảnh chấm công">
+                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Ngày giờ tại thời điểm chụp sẽ hiện trên màn hình và được ghi trực tiếp lên ảnh.</p></div></div>
+                <input id="attendancePhotoInput" type="file" accept="image/*" class="hidden" aria-label="Chọn ảnh chấm công">
                 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
                     <img id="attendancePhotoPreview" class="hidden" alt="Ảnh xác nhận chấm công" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;">
-                    <small id="attendancePhotoStatus" role="status" style="color:#64748b;">Bấm chấm công vào/ra để chụp hoặc chọn ảnh.</small>
+                    <small id="attendancePhotoStatus" role="status" style="color:#64748b;">Bấm chấm công vào/ra để mở camera.</small>
                 </div>
             </section>
+
+            <dialog id="attendanceCameraDialog" class="attendance-camera-dialog" aria-labelledby="attendanceCameraTitle">
+                <section class="attendance-camera-panel">
+                    <header><div><h3 id="attendanceCameraTitle">Chụp ảnh chấm công</h3><p id="attendanceCameraActionLabel"></p></div>
+                        <button type="button" id="attendanceCameraCloseBtn" class="icon-button" aria-label="Đóng camera">×</button>
+                    </header>
+                    <div class="attendance-camera-view">
+                        <video id="attendanceCameraVideo" autoplay muted playsinline></video>
+                        <div id="attendanceCameraTimestamp" class="attendance-camera-timestamp"></div>
+                        <p id="attendanceCameraError" role="status" class="attendance-camera-error hidden"></p>
+                    </div>
+                    <div class="attendance-camera-actions">
+                        <button type="button" id="attendanceCameraUploadBtn" class="btn btn-secondary">Chọn ảnh có sẵn</button>
+                        <div>
+                            <button type="button" id="attendanceCameraCancelBtn" class="btn btn-secondary">Hủy</button>
+                            <button type="button" id="attendanceCameraCaptureBtn" class="btn btn-primary" disabled>Chụp ảnh</button>
+                        </div>
+                    </div>
+                </section>
+            </dialog>
 
             <section class="content-card" style="margin-bottom: 20px;">
                 <div class="card-header"><div><h3>V&#7883; tr&#237; ch&#7845;m c&#244;ng</h3><p>Ch&#7881; ch&#7845;m c&#244;ng &#273;&#432;&#7907;c khi b&#7841;n &#7903; trong khu v&#7921;c GPS do qu&#7843;n tr&#7883; vi&#234;n thi&#7871;t l&#7853;p.</p></div></div>
@@ -8133,7 +8153,7 @@ th {
                 </div>
 
                 <div class="table-container admin-payroll-table-container">
-                    <table class="admin-payroll-table">
+                    <table class="admin-payroll-table payroll-sheet-table">
                         <thead id="adminPayrollTableHead"></thead>
                         <tbody id="adminPayrollTableBody"></tbody>
                         <tfoot id="adminPayrollTableFoot"></tfoot>
@@ -8476,6 +8496,8 @@ let currentPage = "dashboard";
 let adminPayrollPrintData = null;
 let attendanceActionInProgress = false;
 let pendingAttendancePhotoAction = "";
+let attendanceCameraStream = null;
+let attendanceCameraClockTimer = null;
 
 let attendanceListener = null;
 const FIRESTORE_AVATAR_PREFIX = "firestore-avatar:";
@@ -8777,37 +8799,15 @@ function setupBasicEvents() {
         checkOutBtn.addEventListener("click", () => requestAttendancePhoto("checkOut"));
     }
 
-    const attendancePhotoInput = $("attendancePhotoInput");
-    if (attendancePhotoInput) {
-        attendancePhotoInput.addEventListener("change", async () => {
-            const file = attendancePhotoInput.files?.[0];
-            const status = $("attendancePhotoStatus");
-            const preview = $("attendancePhotoPreview");
-            if (!file) return;
-            if (!file.type.startsWith("image/")) {
-                if (status) status.textContent = "Vui lòng chọn tệp ảnh.";
-                attendancePhotoInput.value = "";
-                return;
-            }
-            if (file.size > 12 * 1024 * 1024) {
-                if (status) status.textContent = "Ảnh cần nhỏ hơn 12 MB.";
-                attendancePhotoInput.value = "";
-                return;
-            }
-            if (preview) {
-                if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
-                preview.src = URL.createObjectURL(file);
-                preview.dataset.objectUrl = preview.src;
-                preview.classList.remove("hidden");
-            }
-            if (status) status.textContent = `Đã chọn ảnh: ${file.name}`;
-            const action = pendingAttendancePhotoAction;
-            pendingAttendancePhotoAction = "";
-            attendancePhotoInput.value = "";
-            if (action) await (action === "checkIn" ? checkIn(file) : checkOut(file));
-        });
-    }
-
+    $("attendanceCameraCaptureBtn")?.addEventListener("click", captureAttendancePhoto);
+    $("attendanceCameraCancelBtn")?.addEventListener("click", () => closeAttendanceCamera());
+    $("attendanceCameraCloseBtn")?.addEventListener("click", () => closeAttendanceCamera());
+    $("attendanceCameraUploadBtn")?.addEventListener("click", function () {
+        closeAttendanceCamera(true);
+        $("attendancePhotoInput")?.click();
+    });
+    $("attendanceCameraDialog")?.addEventListener("cancel", () => closeAttendanceCamera());
+    $("attendancePhotoInput")?.addEventListener("change", handleAttendancePhotoUpload);
     const attendanceGeofenceForm =
         $("attendanceGeofenceForm");
     if (attendanceGeofenceForm) {
@@ -11428,11 +11428,186 @@ async function saveAttendanceGeofence(event) {
 ===================================================== */
 
 function requestAttendancePhoto(action) {
-    if (attendanceActionInProgress) return;
-    const input = $("attendancePhotoInput");
-    if (!input) return;
+    if (attendanceActionInProgress || $("attendanceCameraDialog")?.open) return;
     pendingAttendancePhotoAction = action;
-    input.click();
+    openAttendanceCamera(action);
+}
+
+function getAttendanceCaptureLabel(action, date = new Date()) {
+    const actionLabel = action === "checkIn" ? "CHẤM CÔNG VÀO" : "CHẤM CÔNG RA";
+    const employeeName = currentProfile?.name || currentUser?.displayName || currentUser?.email || "";
+    return {
+        actionLabel,
+        employeeName,
+        timestamp: date.toLocaleString("vi-VN", { hour12: false })
+    };
+}
+
+function updateAttendanceCameraClock() {
+    const timestamp = $("attendanceCameraTimestamp");
+    if (!timestamp) return;
+    const label = getAttendanceCaptureLabel(pendingAttendancePhotoAction);
+    timestamp.textContent = label.employeeName
+        ? label.employeeName + " · " + label.actionLabel + "\n" + label.timestamp
+        : label.actionLabel + "\n" + label.timestamp;
+}
+
+async function openAttendanceCamera(action) {
+    const dialog = $("attendanceCameraDialog");
+    const video = $("attendanceCameraVideo");
+    const captureButton = $("attendanceCameraCaptureBtn");
+    const error = $("attendanceCameraError");
+    if (!dialog || !video) return;
+    pendingAttendancePhotoAction = action;
+    $("attendanceCameraActionLabel").textContent = action === "checkIn" ? "Chụp ảnh chấm công vào" : "Chụp ảnh chấm công ra";
+    error?.classList.add("hidden");
+    if (captureButton) captureButton.disabled = true;
+    if (!dialog.open) dialog.showModal();
+    updateAttendanceCameraClock();
+    try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Trình duyệt không hỗ trợ mở camera.");
+        attendanceCameraStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: "user" }, width: { ideal: 1600 }, height: { ideal: 1200 } },
+            audio: false
+        });
+        if (!dialog.open) {
+            attendanceCameraStream.getTracks().forEach(track => track.stop());
+            attendanceCameraStream = null;
+            return;
+        }
+        video.srcObject = attendanceCameraStream;
+        await video.play();
+        if (captureButton) captureButton.disabled = false;
+        clearInterval(attendanceCameraClockTimer);
+        attendanceCameraClockTimer = setInterval(updateAttendanceCameraClock, 250);
+    } catch (cameraError) {
+        console.error("Attendance camera error:", cameraError);
+        if (error) {
+            error.textContent = "Không mở được camera. Hãy cho phép quyền camera hoặc bấm “Chọn ảnh có sẵn”; ngày giờ vẫn sẽ được ghi lên ảnh lúc bạn chọn.";
+            error.classList.remove("hidden");
+        }
+    }
+}
+
+function closeAttendanceCamera(keepAction = false) {
+    const dialog = $("attendanceCameraDialog");
+    const video = $("attendanceCameraVideo");
+    if (attendanceCameraStream) {
+        attendanceCameraStream.getTracks().forEach(track => track.stop());
+        attendanceCameraStream = null;
+    }
+    if (video) video.srcObject = null;
+    clearInterval(attendanceCameraClockTimer);
+    attendanceCameraClockTimer = null;
+    if (dialog?.open) dialog.close();
+    if (!keepAction) pendingAttendancePhotoAction = "";
+}
+
+function drawAttendancePhotoStamp(context, width, height, action, capturedAt) {
+    const label = getAttendanceCaptureLabel(action, capturedAt);
+    const bandHeight = Math.max(72, Math.round(height * 0.13));
+    const fontSize = Math.max(16, Math.min(34, Math.round(width * 0.025)));
+    const left = Math.round(width * 0.025);
+    const baseY = height - bandHeight;
+    const gradient = context.createLinearGradient(0, baseY, 0, height);
+    gradient.addColorStop(0, "rgba(0,0,0,0.58)");
+    gradient.addColorStop(1, "rgba(0,0,0,0.84)");
+    context.fillStyle = gradient;
+    context.fillRect(0, baseY, width, bandHeight);
+    context.fillStyle = "#ffffff";
+    context.textBaseline = "top";
+    context.font = "700 " + fontSize + "px Arial, sans-serif";
+    context.fillText(label.employeeName + " · " + label.actionLabel, left, baseY + Math.round(bandHeight * 0.16), width - left * 2);
+    context.font = "600 " + Math.round(fontSize * 0.88) + "px Arial, sans-serif";
+    context.fillText(label.timestamp, left, baseY + Math.round(bandHeight * 0.58), width - left * 2);
+}
+
+function attendanceCanvasToFile(canvas, action, capturedAt) {
+    return new Promise((resolve, reject) => {
+        canvas.toBlob(blob => {
+            if (!blob) return reject(new Error("Không tạo được ảnh chấm công."));
+            const suffix = action === "checkIn" ? "vao" : "ra";
+            resolve(new File([blob], "cham-cong-" + suffix + "-" + capturedAt.getTime() + ".jpg", { type: "image/jpeg" }));
+        }, "image/jpeg", 0.88);
+    });
+}
+
+async function captureAttendancePhoto() {
+    const video = $("attendanceCameraVideo");
+    const captureButton = $("attendanceCameraCaptureBtn");
+    const action = pendingAttendancePhotoAction;
+    if (!video || !action || !video.videoWidth || !video.videoHeight) return;
+    if (captureButton) captureButton.disabled = true;
+    try {
+        const capturedAt = new Date();
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const context = canvas.getContext("2d");
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        drawAttendancePhotoStamp(context, canvas.width, canvas.height, action, capturedAt);
+        const photoFile = await attendanceCanvasToFile(canvas, action, capturedAt);
+        closeAttendanceCamera(true);
+        pendingAttendancePhotoAction = "";
+        showAttendancePhotoPreview(photoFile, capturedAt);
+        await (action === "checkIn" ? checkIn(photoFile) : checkOut(photoFile));
+    } catch (error) {
+        console.error("Attendance photo capture error:", error);
+        showToast(error.message || "Không chụp được ảnh.", "error");
+        if (captureButton) captureButton.disabled = false;
+    }
+}
+
+async function handleAttendancePhotoUpload(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    const action = pendingAttendancePhotoAction;
+    if (!file || !action) return;
+    if (!file.type.startsWith("image/")) {
+        showToast("Vui lòng chọn tệp ảnh.", "error");
+        input.value = "";
+        return;
+    }
+    if (file.size > 12 * 1024 * 1024) {
+        showToast("Ảnh cần nhỏ hơn 12 MB.", "error");
+        input.value = "";
+        return;
+    }
+    try {
+        const capturedAt = new Date();
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext("2d");
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        drawAttendancePhotoStamp(context, canvas.width, canvas.height, action, capturedAt);
+        const stampedFile = await attendanceCanvasToFile(canvas, action, capturedAt);
+        pendingAttendancePhotoAction = "";
+        input.value = "";
+        showAttendancePhotoPreview(stampedFile, capturedAt);
+        await (action === "checkIn" ? checkIn(stampedFile) : checkOut(stampedFile));
+    } catch (error) {
+        console.error("Attendance image stamping error:", error);
+        showToast(error.message || "Không xử lý được ảnh chấm công.", "error");
+        input.value = "";
+    }
+}
+
+function showAttendancePhotoPreview(file, capturedAt) {
+    const preview = $("attendancePhotoPreview");
+    const status = $("attendancePhotoStatus");
+    if (preview) {
+        if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+        preview.src = URL.createObjectURL(file);
+        preview.dataset.objectUrl = preview.src;
+        preview.classList.remove("hidden");
+    }
+    if (status) status.textContent = "Ảnh có dấu thời gian " + capturedAt.toLocaleString("vi-VN", { hour12: false });
 }
 
 async function uploadAttendancePhoto(file, dateKey, shift, action) {
@@ -16395,6 +16570,29 @@ function payrollRenderDay(
 }
 
 
+function payrollRenderShiftDay(item, shift, uid, dateKey, employeeName, isHoliday) {
+    const shiftItem = item && item[shift];
+    const attendance = shiftItem?.attendance || {};
+    const status = shiftItem?.status || "none";
+    const statusClass = status === "complete" ? "payroll-complete" : status === "incomplete" ? "payroll-incomplete" : "payroll-empty";
+    const content = status === "complete" ? Number(shiftItem.hours || 0).toFixed(1) : status === "incomplete" ? "V" : "";
+    const shiftLabel = shift === "day" ? "Ca ngày" : "Ca đêm";
+    const title = status === "complete" ? shiftLabel + ": " + Number(shiftItem.hours || 0).toFixed(2) + " giờ" : shiftLabel + ": bấm để chỉnh giờ công";
+    return "<td class=\"payroll-sheet-day " + statusClass + (isHoliday ? " payroll-holiday-cell" : "") + "\">" +
+        "<button type=\"button\" class=\"payroll-day-edit " + statusClass + "\"" +
+        " data-uid=\"" + payrollEscapeHtml(uid) + "\"" +
+        " data-date=\"" + payrollEscapeHtml(dateKey) + "\"" +
+        " data-attendance-key=\"" + payrollEscapeHtml(attendance._recordKey || "") + "\"" +
+        " data-name=\"" + payrollEscapeHtml(employeeName) + "\"" +
+        " data-check-in=\"" + payrollEscapeHtml(getAttendanceTimeText(attendance, "checkIn")) + "\"" +
+        " data-check-out=\"" + payrollEscapeHtml(getAttendanceTimeText(attendance, "checkOut")) + "\"" +
+        " data-shift=\"" + shift + "\"" +
+        " data-existing=\"" + (attendance.checkIn || attendance.checkOut ? "true" : "false") + "\"" +
+        " data-work-units=\"" + (attendance.workUnits || 1) + "\"" +
+        " data-manual-hours=\"" + (attendance.manualHours || "") + "\"" +
+        " aria-label=\"" + title + "\" title=\"" + title + "\">" + (content || "&nbsp;") + "</button></td>";
+}
+
 function openPayrollAttendanceEditor(button) {
 
     if (!isAdmin()) {
@@ -16864,291 +17062,76 @@ async function loadAdminMonthlyPayroll() {
         }
 
 
-        let headerHTML = `
-
-            <tr>
-
-                <th>
-                    Nhân viên
-                </th>
-
-                <th>
-                    Phòng ban
-                </th>
-
-                <th>
-                    Lương tháng
-                </th>
-
-        `;
-
-
-        for (
-            let day = 1;
-            day <= daysInMonth;
-            day++
-        ) {
-
-            const dateKey =
-                `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-            const isHoliday = holidayDates[dateKey] === true;
-
-            headerHTML += `
-
-                <th class="payroll-date">
-                    <button type="button" class="payroll-holiday-toggle ${isHoliday ? "is-holiday" : ""}" data-date="${dateKey}" data-holiday="${isHoliday}" aria-label="${isHoliday ? "Bỏ đánh dấu ngày lễ" : "Đánh dấu ngày lễ"} ${dateKey}">
-                        <strong>${String(day).padStart(2, "0")}</strong>
-                        ${isHoliday ? "<small>LỄ</small>" : ""}
-                    </button>
-                </th>
-
-            `;
-
+        const weekdayLabels = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+        let headerHTML = "<tr>" +
+            "<th rowspan=\"2\">HỌ VÀ TÊN</th>" +
+            "<th rowspan=\"2\">BỘ PHẬN</th>" +
+            "<th rowspan=\"2\">CA TRỰC</th>";
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateKey = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+            const weekdayIndex = new Date(year, month - 1, day).getDay();
+            const weekendClass = weekdayIndex === 0 || weekdayIndex === 6 ? " payroll-sheet-weekend" : "";
+            headerHTML += "<th class=\"payroll-sheet-weekday" + weekendClass + "\">" + weekdayLabels[weekdayIndex] + "</th>";
         }
-
-
-        headerHTML += `
-
-                <th>
-                    Ngày công
-                </th>
-
-                <th>
-                    Nghỉ phép
-                </th>
-
-                <th>
-                    Nghỉ không lương
-                </th>
-
-                <th>
-                    Tổng giờ
-                </th>
-
-                <th>
-                    Ngày tính lương
-                </th>
-
-                <th>
-                    Lương tính được
-                </th>
-
-                <th>
-                    Chi lần 1 (ứng lương)
-                </th>
-
-                <th>
-                    Chi lần 2 (còn lại)
-                </th>
-
-                <th>
-                    Lưu
-                </th>
-
-            </tr>
-
-        `;
-
-
-        tableHead.innerHTML =
-            headerHTML;
-
+        headerHTML += "<th rowspan=\"2\">TỔNG SỐ GIỜ</th>" +
+            "<th rowspan=\"2\">TÍNH RA NGÀY CÔNG</th>" +
+            "<th rowspan=\"2\">SỐ NGÀY CÔNG</th>" +
+            "<th rowspan=\"2\">LƯƠNG</th>" +
+            "<th rowspan=\"2\">CHI LẦN 1</th>" +
+            "<th rowspan=\"2\">CHI LẦN 2</th>" +
+            "<th rowspan=\"2\">LƯU</th></tr><tr>";
+        for (let day = 1; day <= daysInMonth; day++) {
+            const dateKey = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+            const isHoliday = holidayDates[dateKey] === true;
+            headerHTML += "<th class=\"payroll-date payroll-sheet-date\"><button type=\"button\" class=\"payroll-holiday-toggle " +
+                (isHoliday ? "is-holiday" : "") + "\" data-date=\"" + dateKey + "\" data-holiday=\"" + isHoliday + "\" aria-label=\"" +
+                (isHoliday ? "Bỏ đánh dấu ngày lễ " : "Đánh dấu ngày lễ ") + dateKey + "\"><strong>" + String(day).padStart(2, "0") +
+                "</strong>" + (isHoliday ? "<small>LỄ</small>" : "") + "</button></th>";
+        }
+        headerHTML += "</tr>";
+        tableHead.innerHTML = headerHTML;
         tableHead.querySelectorAll(".payroll-holiday-toggle").forEach(function (button) {
-            button.addEventListener("click", function () {
-                togglePayrollHoliday(button, monthKey);
-            });
+            button.addEventListener("click", function () { togglePayrollHoliday(button, monthKey); });
         });
 
-
-        // ====================================================
-        // BODY
-        // ====================================================
-
-        const tableBody =
-            document.getElementById(
-                "adminPayrollTableBody"
-            );
-
-
+        const tableBody = document.getElementById("adminPayrollTableBody");
         let bodyHTML = "";
-
-
-        rows.forEach(
-            function (row) {
-
-                bodyHTML += `
-
-                    <tr>
-
-                        <td>
-
-                            <strong>
-                                ${
-                                    payrollEscapeHtml(
-                                        row.name
-                                    )
-                                }
-                            </strong>
-
-                            <br>
-
-                            <small>
-                                <span class="payroll-shift-label">CA NGÀY + CA ĐÊM</span>
-                                <span>${payrollEscapeHtml(row.email)}</span>
-                            </small>
-
-                        </td>
-
-
-                        <td>
-
-                            ${
-                                payrollEscapeHtml(
-                                    row.department ||
-                                    "—"
-                                )
-                            }
-
-                        </td>
-
-
-                        <td>
-
-                            <input
-
-                                type="number"
-
-                                class="salary-input"
-
-                                value="${
-                                    row.monthlySalary
-                                }"
-
-                                data-uid="${
-                                    row.uid
-                                }"
-
-                                data-shift="${row.shift}"
-
-                                min="0"
-
-                                step="1000"
-
-                            >
-
-                        </td>
-
-                `;
-
-
-                for (
-                    let day = 1;
-                    day <= daysInMonth;
-                    day++
-                ) {
-
-                    const dateKey =
-                        year +
-                        "-" +
-                        String(month)
-                            .padStart(2, "0") +
-                        "-" +
-                        String(day)
-                            .padStart(2, "0");
-
-
-                    bodyHTML +=
-                        payrollRenderDay(
-                            row.daily[dateKey],
-                            row.uid,
-                            dateKey,
-                            row.name,
-                            holidayDates[dateKey] === true
-                        );
-
+        rows.forEach(function (row) {
+            const shifts = [
+                { key: "day", label: "NGÀY" },
+                { key: "night", label: "ĐÊM" }
+            ];
+            shifts.forEach(function (shift, shiftIndex) {
+                let shiftHours = 0;
+                let cellsHTML = "";
+                for (let day = 1; day <= daysInMonth; day++) {
+                    const dateKey = year + "-" + String(month).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+                    const dayItem = row.daily[dateKey];
+                    const shiftItem = dayItem && dayItem[shift.key];
+                    if (shiftItem?.status === "complete") shiftHours += Number(shiftItem.hours) || 0;
+                    cellsHTML += payrollRenderShiftDay(dayItem, shift.key, row.uid, dateKey, row.name, holidayDates[dateKey] === true);
                 }
-
-
-                bodyHTML += `
-
-                        <td>
-                            ${row.workedDays}
-                        </td>
-
-                        <td>
-                            ${row.paidLeaveDays}
-                        </td>
-
-                        <td>
-                            ${row.unpaidLeaveDays}
-                        </td>
-
-                        <td>
-                            ${
-                                payrollFormatHours(
-                                    row.totalHours
-                                )
-                            }
-                        </td>
-
-                        <td>
-                            ${row.payableDays}
-                        </td>
-
-                        <td>
-
-                            <strong>
-                                ${payrollFormatMoney(row.actualSalary)}
-                            </strong>
-
-                        </td>
-
-                        <td>
-                            <strong>${payrollFormatMoney(row.firstPayment)}</strong>
-                        </td>
-
-                        <td>
-                            <strong
-                                class="payroll-second-payment"
-                                data-first-payment="${row.firstPayment}"
-                                data-payable-days="${row.payableDays}"
-                            >${payrollFormatMoney(row.remainingSalary)}</strong>
-                        </td>
-
-                        <td>
-
-                            <button
-
-                                type="button"
-
-                                class="btn btn-primary"
-
-                                onclick="
-                                    saveEmployeeMonthlySalary(
-                                        '${row.uid}',
-                                        'combined',
-                                        this
-                                    )
-                                "
-
-                            >
-
-                                Lưu
-
-                            </button>
-
-                        </td>
-
-                    </tr>
-
-                `;
-
-            }
-        );
-
-
-        tableBody.innerHTML =
-            bodyHTML;
+                bodyHTML += "<tr class=\"payroll-sheet-row payroll-shift-" + shift.key + "\">";
+                if (shiftIndex === 0) {
+                    bodyHTML += "<td rowspan=\"2\" class=\"payroll-sheet-name\"><strong>" + payrollEscapeHtml(row.name) + "</strong><small>" + payrollEscapeHtml(row.email || "") + "</small></td>" +
+                        "<td rowspan=\"2\" class=\"payroll-sheet-department\">" + payrollEscapeHtml(row.department || "—") + "</td>";
+                }
+                bodyHTML += "<th class=\"payroll-sheet-shift\">" + shift.label + "</th>" + cellsHTML +
+                    "<td class=\"payroll-sheet-number\">" + shiftHours.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "</td>" +
+                    "<td class=\"payroll-sheet-number\">" + (shiftHours / 12).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + "</td>";
+                if (shiftIndex === 0) {
+                    bodyHTML += "<td rowspan=\"2\" class=\"payroll-sheet-number\">" + row.workedDays + "</td>" +
+                        "<td rowspan=\"2\" class=\"payroll-sheet-money\"><strong>" + payrollFormatMoney(row.actualSalary) + "</strong>" +
+                        "<small>Lương tháng: " + payrollFormatMoney(row.monthlySalary) + "</small>" +
+                        "<input type=\"number\" class=\"salary-input\" value=\"" + row.monthlySalary + "\" data-uid=\"" + payrollEscapeHtml(row.uid) + "\" data-shift=\"combined\" min=\"0\" step=\"1000\" aria-label=\"Mức lương tháng của " + payrollEscapeHtml(row.name) + "\"></td>" +
+                        "<td rowspan=\"2\" class=\"payroll-sheet-money\">" + payrollFormatMoney(row.firstPayment) + "</td>" +
+                        "<td rowspan=\"2\" class=\"payroll-sheet-money\"><strong class=\"payroll-second-payment\" data-first-payment=\"" + row.firstPayment + "\" data-payable-days=\"" + row.payableDays + "\">" + payrollFormatMoney(row.remainingSalary) + "</strong></td>" +
+                        "<td rowspan=\"2\"><button type=\"button\" class=\"btn btn-primary btn-compact\" onclick=\"saveEmployeeMonthlySalary('" + payrollEscapeHtml(row.uid) + "','combined',this)\">Lưu mức</button></td>";
+                }
+                bodyHTML += "</tr>";
+            });
+        });
+        tableBody.innerHTML = bodyHTML;
 
         tableBody.querySelectorAll(".payroll-day-edit").forEach(function (button) {
             button.addEventListener("click", function () {
@@ -17186,75 +17169,14 @@ async function loadAdminMonthlyPayroll() {
             );
 
 
-        tableFoot.innerHTML = `
-
-            <tr>
-
-                <th colspan="3">
-                    TỔNG
-                </th>
-
-                <th colspan="${daysInMonth}">
-                </th>
-
-                <th>
-                    ${totalWorkedDays}
-                </th>
-
-                <th>
-                    ${totalPaidLeave}
-                </th>
-
-                <th>
-                    ${totalUnpaidLeave}
-                </th>
-
-                <th>
-                    ${
-                        payrollFormatHours(
-                            totalHours
-                        )
-                    }
-                </th>
-
-                <th>
-                    ${
-                        totalWorkedDays
-                    }
-                </th>
-
-                <th>
-                    ${
-                        payrollFormatMoney(
-                            totalSalary
-                        )
-                    }
-                </th>
-
-                <th>
-                    ${
-                        payrollFormatMoney(
-                            totalFirstPayment
-                        )
-                    }
-                </th>
-
-                <th>
-                    ${
-                        payrollFormatMoney(
-                            totalRemainingSalary
-                        )
-                    }
-                </th>
-
-                <th>
-                </th>
-
-            </tr>
-
-        `;
-
-
+        tableFoot.innerHTML =
+            "<tr><th colspan=\"" + (daysInMonth + 3) + "\">TỔNG CỘNG</th>" +
+            "<th>" + totalHours.toLocaleString("vi-VN", { maximumFractionDigits: 1 }) + "</th>" +
+            "<th>" + (totalHours / 12).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + "</th>" +
+            "<th>" + totalWorkedDays + "</th>" +
+            "<th>" + payrollFormatMoney(totalSalary) + "</th>" +
+            "<th>" + payrollFormatMoney(totalFirstPayment) + "</th>" +
+            "<th>" + payrollFormatMoney(totalRemainingSalary) + "</th><th></th></tr>";
         // ====================================================
         // SUMMARY
         // ====================================================
@@ -19169,6 +19091,307 @@ input[type="reset"]:disabled {
     #page-adminAttendance tbody td:only-child::before {
         content: none;
     }
+}
+
+#page-adminPayroll .payroll-sheet-table {
+    min-width: max-content;
+    width: max-content;
+    border-collapse: collapse;
+    table-layout: fixed;
+    color: #111827;
+    font-family: "Times New Roman", serif;
+}
+
+#page-adminPayroll .payroll-sheet-table th,
+#page-adminPayroll .payroll-sheet-table td {
+    height: 29px;
+    padding: 2px 4px;
+    border: 1px solid #1f2937;
+    border-radius: 0;
+    text-align: center;
+    vertical-align: middle;
+    white-space: nowrap;
+    font-size: 11px;
+}
+
+#page-adminPayroll .payroll-sheet-table thead th {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: #fff;
+    color: #111;
+    font-weight: 800;
+}
+
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(1),
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(2),
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(3) {
+    position: sticky;
+    left: auto;
+    z-index: 3;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    background: #fff;
+    box-shadow: none;
+    text-align: center;
+}
+
+#page-adminPayroll .payroll-sheet-table tbody td:nth-child(1),
+#page-adminPayroll .payroll-sheet-table tbody td:nth-child(2),
+#page-adminPayroll .payroll-sheet-table tbody td:nth-child(3),
+#page-adminPayroll .payroll-sheet-table tbody th:nth-child(1),
+#page-adminPayroll .payroll-sheet-table tbody th:nth-child(2),
+#page-adminPayroll .payroll-sheet-table tbody th:nth-child(3) {
+    position: static;
+    left: auto;
+    box-shadow: none;
+}
+
+#page-adminPayroll .payroll-sheet-table tbody td.payroll-sheet-name {
+    width: 145px;
+    min-width: 145px;
+    max-width: 145px;
+}
+
+#page-adminPayroll .payroll-sheet-table tbody td.payroll-sheet-department {
+    width: 90px;
+    min-width: 90px;
+    max-width: 90px;
+}
+
+#page-adminPayroll .payroll-sheet-table tbody th.payroll-sheet-shift {
+    width: 54px;
+    min-width: 54px;
+    max-width: 54px;
+}
+
+#page-adminPayroll .payroll-sheet-table thead tr:first-child th {
+    height: 32px;
+}
+
+#page-adminPayroll .payroll-sheet-table thead tr:nth-child(2) th {
+    top: 32px;
+    z-index: 4;
+}
+
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(1) { width: 145px; min-width: 145px; }
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(2) { width: 90px; min-width: 90px; }
+#page-adminPayroll .payroll-sheet-table thead th:nth-child(3) { width: 54px; min-width: 54px; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-weekday,
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-date,
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day { width: 35px; min-width: 35px; max-width: 35px; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-weekend { background: #fef2f2; color: #b91c1c; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-date { padding: 0; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-date .payroll-holiday-toggle {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    min-height: 26px;
+    place-items: center;
+    padding: 2px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    box-shadow: none;
+    font-size: 11px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-date .payroll-holiday-toggle.is-holiday {
+    background: #ea580c;
+    color: #fff;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-date .payroll-holiday-toggle small {
+    font-size: 7px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-name {
+    min-width: 145px;
+    text-align: left;
+    white-space: normal;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-name strong,
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-name small {
+    display: block;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-name small {
+    margin-top: 3px;
+    color: #64748b;
+    font-family: Arial, sans-serif;
+    font-size: 9px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-department {
+    width: 90px;
+    min-width: 90px;
+    max-width: 90px;
+    white-space: normal;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-shift {
+    width: 54px;
+    min-width: 54px;
+    background: #f8fafc;
+    font-size: 9px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day {
+    padding: 1px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day .payroll-day-edit {
+    display: grid;
+    width: 100%;
+    min-width: 0;
+    min-height: 24px;
+    place-items: center;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    color: #111827;
+    font-family: "Times New Roman", serif;
+    font-size: 10px;
+    font-weight: 700;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day.payroll-complete { background: #fff; color: #111; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day.payroll-incomplete { background: #fff7ed; color: #b45309; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-day .payroll-day-edit.payroll-incomplete { color: #b45309; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-number { min-width: 78px; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-money { min-width: 118px; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-money strong { display: block; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-money small {
+    display: block;
+    margin: 3px 0;
+    color: #64748b;
+    font-family: Arial, sans-serif;
+    font-size: 9px;
+}
+#page-adminPayroll .payroll-sheet-table .salary-input {
+    width: 100px;
+    min-height: 26px;
+    padding: 3px 5px;
+    border-radius: 3px;
+    font-family: Arial, sans-serif;
+    font-size: 10px;
+}
+#page-adminPayroll .payroll-sheet-table .payroll-second-payment { color: #dc2626; }
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-row.payroll-shift-night td,
+#page-adminPayroll .payroll-sheet-table .payroll-sheet-row.payroll-shift-night th {
+    border-top-width: 2px;
+}
+#page-adminPayroll .payroll-sheet-table tfoot th,
+#page-adminPayroll .payroll-sheet-table tfoot td {
+    position: static;
+    left: auto;
+    background: #f1f5f9;
+    font-weight: 800;
+}
+
+#page-adminPayroll .payroll-sheet-table tfoot th:nth-child(1) {
+    position: static;
+    left: auto;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    text-align: center;
+    box-shadow: none;
+}
+
+.attendance-camera-dialog {
+    width: min(720px, calc(100vw - 24px));
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    padding: 0;
+    border: 0;
+    border-radius: 18px;
+    background: #fff;
+    color: #172033;
+    box-shadow: 0 24px 80px rgba(15, 23, 42, .32);
+}
+
+.attendance-camera-dialog::backdrop {
+    background: rgba(15, 23, 42, .72);
+    backdrop-filter: blur(3px);
+}
+
+.attendance-camera-panel {
+    display: grid;
+    gap: 14px;
+    padding: 18px;
+}
+
+.attendance-camera-panel > header,
+.attendance-camera-actions,
+.attendance-camera-actions > div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.attendance-camera-panel > header h3 {
+    font-size: 17px;
+}
+
+.attendance-camera-panel > header p {
+    margin-top: 3px;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.attendance-camera-view {
+    position: relative;
+    display: grid;
+    min-height: 220px;
+    overflow: hidden;
+    place-items: center;
+    border-radius: 12px;
+    background: #0f172a;
+}
+
+.attendance-camera-view video {
+    display: block;
+    width: 100%;
+    max-height: min(62vh, 620px);
+    object-fit: contain;
+}
+
+.attendance-camera-timestamp {
+    position: absolute;
+    right: 12px;
+    bottom: 12px;
+    left: 12px;
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 9px;
+    background: rgba(0, 0, 0, .62);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 750;
+    line-height: 1.45;
+    white-space: pre-line;
+    text-shadow: 0 1px 2px #000;
+    pointer-events: none;
+}
+
+.attendance-camera-error {
+    position: absolute;
+    inset: auto 12px 12px;
+    margin: 0;
+    padding: 12px;
+    border-radius: 9px;
+    background: rgba(127, 29, 29, .92);
+    color: #fff;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.attendance-camera-actions > div {
+    justify-content: flex-end;
+}
+
+@media (max-width: 520px) {
+    .attendance-camera-panel { padding: 12px; }
+    .attendance-camera-actions { align-items: stretch; flex-direction: column; }
+    .attendance-camera-actions > div { width: 100%; }
+    .attendance-camera-actions > div .btn { flex: 1; }
 }
 
 #payrollPrintArea {
