@@ -8020,6 +8020,23 @@ th {
 
             <!-- BẢNG CHẤM CÔNG -->
             <div class="content-card">
+                <div class="card-header">
+                    <div>
+                        <h3>Nhập chấm công từ Excel</h3>
+                        <p>Chỉ quản trị viên được nhập. Hệ thống ghép tên nhân viên (không phân biệt dấu), rồi hiển thị kết quả để xem trước.</p>
+                    </div>
+                    <button type="button" id="downloadAttendanceTemplateBtn" class="btn btn-secondary">Tải file mẫu</button>
+                </div>
+                <div class="filter-group" style="align-items:center;">
+                    <label for="adminAttendanceExcelInput" style="font-size:13px;font-weight:600;color:#334155;">Chọn file Excel (.xlsx, .xls, .csv)</label>
+                    <input id="adminAttendanceExcelInput" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" style="max-width:360px;">
+                    <button type="button" id="importAdminAttendanceBtn" class="btn btn-primary" disabled>Nhập các dòng khớp</button>
+                </div>
+                <p id="adminAttendanceImportStatus" role="status" style="margin-top:12px;color:#64748b;font-size:13px;">Đọc sheet đầu tiên. Cột cần có: Ngày, Nhân viên, Giờ vào, Giờ ra; Ca là tùy chọn. Dòng có giờ sẽ cập nhật giờ tương ứng trong hệ thống.</p>
+                <div id="adminAttendanceImportPreview" style="margin-top:12px;"></div>
+            </div>
+
+            <div class="content-card">
 
                 <div class="card-header">
                     <div>
@@ -8447,6 +8464,7 @@ let firestore = null;
 let currentUser = null;
 let currentProfile = null;
 let editingEmployeeUid = null;
+let stagedAdminAttendanceImport = [];
 const ATTENDANCE_GRACE_MINUTES = 10;
 const ATTENDANCE_MAX_GPS_ACCURACY_METERS = 30;
 const ATTENDANCE_GPS_FIX_MAX_AGE_MS = 60 * 1000;
@@ -8963,6 +8981,10 @@ function setupBasicEvents() {
             }
         );
     }
+
+    $("adminAttendanceExcelInput")?.addEventListener("change", previewAdminAttendanceExcel);
+    $("importAdminAttendanceBtn")?.addEventListener("click", importAdminAttendanceExcel);
+    $("downloadAttendanceTemplateBtn")?.addEventListener("click", downloadAdminAttendanceTemplate);
 
 
     const adminLeaveStatusFilter =
@@ -13505,6 +13527,188 @@ function updateAdminAttendanceDateVisibility() {
             $("adminAttendanceViewMode")?.value === "all"
         );
     }
+}
+
+function normalizeAttendanceImportText(value) {
+    return String(value ?? "")
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/đ/g, "d").replace(/Đ/g, "D")
+        .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+function parseAttendanceImportDate(value) {
+    if (value instanceof Date && Number.isFinite(value.getTime())) return formatDateKey(value);
+    if (typeof value === "number" && window.XLSX?.SSF) {
+        const parts = window.XLSX.SSF.parse_date_code(value);
+        if (parts?.y && parts?.m && parts?.d) return String(parts.y) + "-" + String(parts.m).padStart(2, "0") + "-" + String(parts.d).padStart(2, "0");
+    }
+    const text = String(value ?? "").trim();
+    let match = text.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+    if (match) return match[1] + "-" + String(Number(match[2])).padStart(2, "0") + "-" + String(Number(match[3])).padStart(2, "0");
+    match = text.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+    if (match) return match[3] + "-" + String(Number(match[2])).padStart(2, "0") + "-" + String(Number(match[1])).padStart(2, "0");
+    return "";
+}
+
+function parseAttendanceImportTime(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    let hours; let minutes; let seconds = 0;
+    if (value instanceof Date && Number.isFinite(value.getTime())) {
+        hours = value.getHours(); minutes = value.getMinutes(); seconds = value.getSeconds();
+    } else if (typeof value === "number" && value >= 0) {
+        const totalSeconds = Math.round((value % 1) * 86400) % 86400;
+        hours = Math.floor(totalSeconds / 3600);
+        minutes = Math.floor((totalSeconds % 3600) / 60);
+        seconds = totalSeconds % 60;
+    } else {
+        const match = String(value).trim().match(/(?:^|\s)(\d{1,2})[:h](\d{2})(?:[:m](\d{2}))?/i);
+        if (!match) return null;
+        hours = Number(match[1]); minutes = Number(match[2]); seconds = Number(match[3] || 0);
+    }
+    if (hours > 23 || minutes > 59 || seconds > 59) return null;
+    return { text: String(hours).padStart(2, "0") + ":" + String(minutes).padStart(2, "0") + ":" + String(seconds).padStart(2, "0"), hours, minutes, seconds };
+}
+
+function attendanceImportTimestamp(dateKey, time, shift, isCheckOut) {
+    if (!time) return null;
+    const parts = dateKey.split("-").map(Number);
+    const result = new Date(parts[0], parts[1] - 1, parts[2], time.hours, time.minutes, time.seconds);
+    if (shift === "night" && isCheckOut) result.setDate(result.getDate() + 1);
+    return result.getTime();
+}
+
+function findAttendanceImportColumn(headers, aliases) {
+    return headers.findIndex(header => aliases.includes(normalizeAttendanceImportText(header)));
+}
+
+async function previewAdminAttendanceExcel(event) {
+    if (!isAdmin()) return showToast("Chỉ quản trị viên được nhập Excel.", "error");
+    stagedAdminAttendanceImport = [];
+    const button = $("importAdminAttendanceBtn");
+    const preview = $("adminAttendanceImportPreview");
+    const status = $("adminAttendanceImportStatus");
+    if (button) button.disabled = true;
+    if (preview) preview.innerHTML = "";
+    const file = event.target.files?.[0];
+    if (!file) return;
+    try {
+        if (!window.XLSX) throw new Error("Không tải được thư viện Excel.");
+        const workbook = window.XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+        const rows = window.XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { header: 1, defval: "", raw: true });
+        const headerIndex = rows.findIndex(row => row.some(cell => String(cell).trim()));
+        if (headerIndex < 0) throw new Error("File không có dữ liệu.");
+        const headers = rows[headerIndex];
+        const col = {
+            name: findAttendanceImportColumn(headers, ["nhan vien", "ho va ten", "ten nhan vien", "ho ten nhan vien", "ho ten", "employee", "name"]),
+            date: findAttendanceImportColumn(headers, ["ngay", "ngay cong", "ngay cham cong", "date", "work date"]),
+            shift: findAttendanceImportColumn(headers, ["ca", "ca lam", "shift"]),
+            in: findAttendanceImportColumn(headers, ["gio vao", "vao", "check in", "checkin", "time in"]),
+            out: findAttendanceImportColumn(headers, ["gio ra", "ra", "check out", "checkout", "time out"])
+        };
+        if ([col.name, col.date, col.in, col.out].some(index => index < 0)) throw new Error("Thiếu cột bắt buộc: Ngày, Nhân viên, Giờ vào, Giờ ra. Cột Ca là tùy chọn.");
+        const snapshot = await db.ref("users").once("value");
+        const byName = new Map();
+        Object.values(snapshot.val() || {}).filter(user => user?.uid && user.status !== "deleted").forEach(user => {
+            const key = normalizeAttendanceImportText(user.name);
+            if (!key) return;
+            if (!byName.has(key)) byName.set(key, []);
+            byName.get(key).push(user);
+        });
+        const staged = [];
+        rows.slice(headerIndex + 1).forEach((row, offset) => {
+            if (!row.some(cell => String(cell).trim())) return;
+            const name = String(row[col.name] ?? "").trim();
+            const dateKey = parseAttendanceImportDate(row[col.date]);
+            const shiftText = col.shift < 0 ? "day" : normalizeAttendanceImportText(row[col.shift]);
+            const shift = /dem|night/.test(shiftText) ? "night" : "day";
+            const checkIn = parseAttendanceImportTime(row[col.in]);
+            const checkOut = parseAttendanceImportTime(row[col.out]);
+            const matches = byName.get(normalizeAttendanceImportText(name)) || [];
+            const user = matches.length === 1 ? matches[0] : null;
+            let reason = "Khớp";
+            if (!name || matches.length === 0) reason = "Không tìm thấy tên khớp";
+            else if (matches.length > 1) reason = "Tên trùng, cần phân biệt";
+            else if (!dateKey) reason = "Ngày không hợp lệ";
+            else if ((!checkIn && String(row[col.in]).trim()) || (!checkOut && String(row[col.out]).trim())) reason = "Giờ không hợp lệ";
+            else if (!checkIn && !checkOut) reason = "Thiếu cả giờ vào và giờ ra";
+            staged.push({ rowNumber: headerIndex + offset + 2, name, dateKey, shift, checkIn, checkOut, user, reason });
+        });
+        const counts = new Map();
+        staged.forEach(item => {
+            if (item.user && item.dateKey) {
+                const key = item.user.uid + "/" + item.dateKey + "_" + item.shift;
+                counts.set(key, (counts.get(key) || 0) + 1);
+            }
+        });
+        staged.forEach(item => {
+            if (item.user && counts.get(item.user.uid + "/" + item.dateKey + "_" + item.shift) > 1) item.reason = "Trùng nhân viên/ngày/ca trong file";
+        });
+        stagedAdminAttendanceImport = staged.filter(item => item.reason === "Khớp");
+        if (button) button.disabled = stagedAdminAttendanceImport.length === 0;
+        if (status) status.textContent = "Đọc " + staged.length + " dòng: " + stagedAdminAttendanceImport.length + " dòng khớp để nhập, " + (staged.length - stagedAdminAttendanceImport.length) + " dòng cần kiểm tra/bỏ qua.";
+        if (preview) preview.innerHTML = "<div class=\"table-container\"><table><thead><tr><th>Dòng</th><th>Tên trong file</th><th>Ngày</th><th>Ca</th><th>Vào</th><th>Ra</th><th>Kết quả</th></tr></thead><tbody>" +
+            staged.slice(0, 100).map(item => "<tr><td>" + item.rowNumber + "</td><td>" + escapeHtml(item.name) + "</td><td>" + escapeHtml(item.dateKey || "—") + "</td><td>" + (item.shift === "night" ? "Đêm" : "Ngày") + "</td><td>" + escapeHtml(item.checkIn?.text || "—") + "</td><td>" + escapeHtml(item.checkOut?.text || "—") + "</td><td>" + escapeHtml(item.reason) + (item.user ? " · " + escapeHtml(item.user.name) : "") + "</td></tr>").join("") +
+            "</tbody></table></div>" + (staged.length > 100 ? "<small>Đang hiển thị 100/" + staged.length + " dòng.</small>" : "");
+    } catch (error) {
+        console.error("Excel attendance preview error:", error);
+        if (status) status.textContent = error.message || "Không đọc được file Excel.";
+        showToast(error.message || "Không đọc được file Excel.", "error");
+    }
+}
+
+async function importAdminAttendanceExcel() {
+    if (!isAdmin() || !db) return showToast("Chỉ quản trị viên được nhập Excel.", "error");
+    if (!stagedAdminAttendanceImport.length) return;
+    if (!window.confirm("Nhập " + stagedAdminAttendanceImport.length + " dòng khớp? Giờ có trong file sẽ cập nhật bản ghi cùng nhân viên, ngày và ca.")) return;
+    const button = $("importAdminAttendanceBtn");
+    if (button) button.disabled = true;
+    try {
+        const updates = {};
+        stagedAdminAttendanceImport.forEach(item => {
+            const base = "attendance/" + item.user.uid + "/" + item.dateKey + "_" + item.shift;
+            updates[base + "/uid"] = item.user.uid;
+            updates[base + "/name"] = item.user.name || item.name;
+            updates[base + "/email"] = item.user.email || "";
+            updates[base + "/date"] = item.dateKey;
+            updates[base + "/shift"] = item.shift;
+            updates[base + "/shiftName"] = item.shift === "night" ? "Ca đêm" : "Ca ngày";
+            updates[base + "/workUnits"] = 1;
+            if (item.checkIn) {
+                updates[base + "/checkIn"] = attendanceImportTimestamp(item.dateKey, item.checkIn, item.shift, false);
+                updates[base + "/checkInText"] = item.checkIn.text;
+            }
+            if (item.checkOut) {
+                updates[base + "/checkOut"] = attendanceImportTimestamp(item.dateKey, item.checkOut, item.shift, true);
+                updates[base + "/checkOutText"] = item.checkOut.text;
+            }
+            updates[base + "/importedFrom"] = "excel";
+            updates[base + "/importedBy"] = currentUser.uid;
+            updates[base + "/updatedAt"] = firebase.database.ServerValue.TIMESTAMP;
+        });
+        await db.ref().update(updates);
+        const count = stagedAdminAttendanceImport.length;
+        stagedAdminAttendanceImport = [];
+        $("adminAttendanceImportPreview").innerHTML = "";
+        $("adminAttendanceImportStatus").textContent = "Đã nhập " + count + " dòng chấm công.";
+        $("adminAttendanceExcelInput").value = "";
+        showToast("Đã nhập " + count + " dòng chấm công từ Excel.", "success");
+        await loadAdminAttendance();
+    } catch (error) {
+        console.error("Excel attendance import error:", error);
+        showToast(getFirebaseErrorMessage(error), "error");
+        if (button) button.disabled = false;
+    }
+}
+
+function downloadAdminAttendanceTemplate() {
+    if (!isAdmin() || !window.XLSX) return showToast("Không thể tải file mẫu Excel.", "error");
+    const workbook = window.XLSX.utils.book_new();
+    const sheet = window.XLSX.utils.aoa_to_sheet([
+        ["Ngày", "Nhân viên", "Ca", "Giờ vào", "Giờ ra"],
+        [formatDateKey(new Date()), "Nguyễn Văn A", "Ngày", "08:00", "17:00"]
+    ]);
+    window.XLSX.utils.book_append_sheet(workbook, sheet, "Cham cong");
+    window.XLSX.writeFile(workbook, "Mau-nhap-cham-cong.xlsx");
 }
 
 function getAdminAttendanceRecordsForDate(userAttendance, dateKey, defaultShift) {
