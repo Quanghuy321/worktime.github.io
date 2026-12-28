@@ -46,12 +46,12 @@ const workTimeAuth = firebase.auth();
 
 // ============================================================
 // 4. AUTH PERSISTENCE
-// No persistence: sign-in is cleared when the page reloads.
+// Keep the session across reloads; signing out clears it.
 // ============================================================
 
 const persistenceReady =
     workTimeAuth
-        .setPersistence(firebase.auth.Auth.Persistence.NONE)
+        .setPersistence(firebase.auth.Auth.Persistence.LOCAL)
         .catch(function (error) {
 
             console.error(

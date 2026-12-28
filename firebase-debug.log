@@ -646,3 +646,119 @@ https://console.firebase.google.com/project/chamcong1-57c90/usage/details
 [info] 
 [info] Project Console: https://console.firebase.google.com/project/chamcong1-57c90/overview
 [info] Hosting URL: https://chamcong1-57c90.web.app
+[debug] [2026-11-30T05:38:49.530Z] ----------------------------------------------------------------------
+[debug] [2026-11-30T05:38:49.543Z] Command:       C:\Program Files\nodejs\node.exe C:\Users\ASUS\AppData\Roaming\npm\node_modules\firebase-tools\lib\bin\firebase.js deploy --only hosting --project chamcong1-57c90
+[debug] [2026-11-30T05:38:49.544Z] CLI Version:   15.35.0
+[debug] [2026-11-30T05:38:49.544Z] Platform:      win32
+[debug] [2026-11-30T05:38:49.544Z] Node Version:  v24.19.0
+[debug] [2026-11-30T05:38:49.544Z] Detected Agent: codex_cli
+[debug] [2026-11-30T05:38:49.545Z] Time:          Mon Nov 30 2026 12:38:49 GMT+0700 (Giờ Đông Dương)
+[debug] [2026-11-30T05:38:49.546Z] ----------------------------------------------------------------------
+[debug] 
+[debug] [2026-11-30T05:38:53.335Z] > command requires scopes: ["email","openid","https://www.googleapis.com/auth/cloudplatformprojects.readonly","https://www.googleapis.com/auth/firebase","https://www.googleapis.com/auth/cloud-platform"]
+[debug] [2026-11-30T05:38:53.336Z] > authorizing via signed-in user (quanghuymku233@gmail.com)
+[debug] [2026-11-30T05:38:53.336Z] [iam] checking project chamcong1-57c90 for permissions ["firebase.projects.get","firebasehosting.sites.update"]
+[debug] [2026-11-30T05:38:53.365Z] Checked if tokens are valid: false, expires at: 1796014793236
+[debug] [2026-11-30T05:38:53.365Z] Checked if tokens are valid: false, expires at: 1796014793236
+[debug] [2026-11-30T05:38:53.365Z] > refreshing access token with scopes: []
+[debug] [2026-11-30T05:38:53.371Z] >>> [apiv2][query] POST https://www.googleapis.com/oauth2/v3/token [none]
+[debug] [2026-11-30T05:38:53.371Z] >>> [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-11-30T05:38:53.642Z] <<< [apiv2][status] POST https://www.googleapis.com/oauth2/v3/token 200
+[debug] [2026-11-30T05:38:53.642Z] <<< [apiv2][body] POST https://www.googleapis.com/oauth2/v3/token [omitted]
+[debug] [2026-11-30T05:38:53.663Z] >>> [apiv2][query] POST https://cloudresourcemanager.googleapis.com/v1/projects/chamcong1-57c90:testIamPermissions [none]
+[debug] [2026-11-30T05:38:53.664Z] >>> [apiv2][(partial)header] POST https://cloudresourcemanager.googleapis.com/v1/projects/chamcong1-57c90:testIamPermissions  x-goog-user-project=chamcong1-57c90
+[debug] [2026-11-30T05:38:53.664Z] >>> [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/chamcong1-57c90:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-11-30T05:38:54.974Z] <<< [apiv2][status] POST https://cloudresourcemanager.googleapis.com/v1/projects/chamcong1-57c90:testIamPermissions 200
+[debug] [2026-11-30T05:38:54.974Z] <<< [apiv2][body] POST https://cloudresourcemanager.googleapis.com/v1/projects/chamcong1-57c90:testIamPermissions {"permissions":["firebase.projects.get","firebasehosting.sites.update"]}
+[debug] [2026-11-30T05:38:54.976Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:54.977Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:54.978Z] >>> [apiv2][query] GET https://firebase.googleapis.com/v1beta1/projects/chamcong1-57c90 [none]
+[debug] [2026-11-30T05:38:55.500Z] <<< [apiv2][status] GET https://firebase.googleapis.com/v1beta1/projects/chamcong1-57c90 200
+[debug] [2026-11-30T05:38:55.500Z] <<< [apiv2][body] GET https://firebase.googleapis.com/v1beta1/projects/chamcong1-57c90 {"projectId":"chamcong1-57c90","projectNumber":"9357913722","displayName":"chamCong1","name":"projects/chamcong1-57c90","resources":{"hostingSite":"chamcong1-57c90","realtimeDatabaseInstance":"chamcong1-57c90-default-rtdb"},"state":"ACTIVE","labels":{"firebase":"enabled"},"etag":"1_012bec30-ba13-42b9-a293-f294bbd15834"}
+[info] 
+[info] === Deploying to 'chamcong1-57c90'...
+[info] 
+[info] i  deploying hosting 
+[debug] [2026-11-30T05:38:55.505Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:55.506Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:55.506Z] >>> [apiv2][query] GET https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90 [none]
+[debug] [2026-11-30T05:38:56.590Z] <<< [apiv2][status] GET https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90 200
+[debug] [2026-11-30T05:38:56.590Z] <<< [apiv2][body] GET https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90 {"name":"projects/chamcong1-57c90/sites/chamcong1-57c90","defaultUrl":"https://chamcong1-57c90.web.app","appId":"1:9357913722:web:93974bb5acd25f73fa95c3","type":"DEFAULT_SITE"}
+[debug] [2026-11-30T05:38:56.595Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:56.596Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:56.598Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions [none]
+[debug] [2026-11-30T05:38:56.599Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions {"status":"CREATED","labels":{"deployment-tool":"cli-firebase"}}
+[debug] [2026-11-30T05:38:57.644Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions 200
+[debug] [2026-11-30T05:38:57.644Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions {"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271","status":"CREATED","config":{},"labels":{"deployment-tool":"cli-firebase"}}
+[info] i  hosting[chamcong1-57c90]: beginning deploy... 
+[info] i  hosting[chamcong1-57c90]: found 2 files in . 
+[debug] [2026-11-30T05:38:57.665Z] [hosting] uploading with 200 concurrency
+[debug] [2026-11-30T05:38:57.706Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:57.706Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:57.708Z] [hosting] hash cache [] stored for 2 files
+[debug] [2026-11-30T05:38:57.709Z] [hosting][hash queue][FINAL] {"max":39,"min":4,"avg":21.5,"active":0,"complete":2,"success":2,"errored":0,"retried":0,"total":2,"elapsed":42}
+[debug] [2026-11-30T05:38:57.710Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271:populateFiles [none]
+[debug] [2026-11-30T05:38:57.710Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271:populateFiles {"files":{"/style.css":"643c90a75b4992980db544c2a5f27fdc8d0e08ae0ed1419742a55b7aaf0920f0","/index.html":"9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f"}}
+[debug] [2026-11-30T05:38:58.418Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271:populateFiles 200
+[debug] [2026-11-30T05:38:58.418Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271:populateFiles {"uploadRequiredHashes":["9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f"],"uploadUrl":"https://upload-firebasehosting.googleapis.com/upload/sites/chamcong1-57c90/versions/44034d5f8284a271/files"}
+[debug] [2026-11-30T05:38:58.419Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:58.419Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:38:58.419Z] >>> [apiv2][query] POST https://upload-firebasehosting.googleapis.com/upload/sites/chamcong1-57c90/versions/44034d5f8284a271/files/9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f [none]
+[debug] [2026-11-30T05:38:58.419Z] >>> [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/chamcong1-57c90/versions/44034d5f8284a271/files/9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f [stream]
+[debug] [2026-11-30T05:38:58.423Z] [hosting][populate queue][FINAL] {"max":713,"min":713,"avg":713,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":717}
+[debug] [2026-11-30T05:38:58.424Z] [hosting] uploads queued: 1
+[info] i  hosting: uploading new files [0/1] (0%) 
+[debug] [2026-11-30T05:39:00.440Z] <<< [apiv2][status] POST https://upload-firebasehosting.googleapis.com/upload/sites/chamcong1-57c90/versions/44034d5f8284a271/files/9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f 200
+[debug] [2026-11-30T05:39:00.440Z] <<< [apiv2][body] POST https://upload-firebasehosting.googleapis.com/upload/sites/chamcong1-57c90/versions/44034d5f8284a271/files/9b2dc5f9f82c8bf40fceae516660ef915f3f4c9806790619df29437b3e8bfe5f [stream]
+[debug] [2026-11-30T05:39:00.440Z] [hosting][upload queue][FINAL] {"max":2022,"min":2022,"avg":2022,"active":0,"complete":1,"success":1,"errored":0,"retried":0,"total":1,"elapsed":2022}
+[info] i  hosting: upload complete 
+[info] +  hosting[chamcong1-57c90]: file upload complete 
+[debug] [2026-11-30T05:39:00.441Z] [hosting] deploy completed after 2793ms
+[debug] [2026-11-30T05:39:00.441Z] [
+  {
+    "config": {
+      "public": ".",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**",
+        "**/functions/**",
+        "**/scripts/**",
+        "**/package*.json",
+        "**/firebase-config.js",
+        "**/firebase-realtime-database-init.json",
+        "**/app.js",
+        "**/*rules.json",
+        "**/*.rules",
+        "**/*debug.log",
+        "**/*.md",
+        "**/salary-advances.example.json"
+      ],
+      "site": "chamcong1-57c90"
+    },
+    "version": "projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271"
+  }
+]
+[info] i  hosting[chamcong1-57c90]: finalizing version... 
+[debug] [2026-11-30T05:39:00.443Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:39:00.443Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:39:00.444Z] >>> [apiv2][query] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271 updateMask=status%2Cconfig
+[debug] [2026-11-30T05:39:00.445Z] >>> [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271 {"status":"FINALIZED","config":{}}
+[debug] [2026-11-30T05:39:01.111Z] <<< [apiv2][status] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271 200
+[debug] [2026-11-30T05:39:01.111Z] <<< [apiv2][body] PATCH https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271 {"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271","status":"FINALIZED","config":{},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-30T05:38:56.680446Z","createUser":{"email":"quanghuymku233@gmail.com"},"finalizeTime":"2026-11-30T05:39:00.664458Z","finalizeUser":{"email":"quanghuymku233@gmail.com"}}
+[debug] [2026-11-30T05:39:01.111Z] [hosting] finalized version for chamcong1-57c90:[object Object]
+[info] +  hosting[chamcong1-57c90]: version finalized 
+[info] i  hosting[chamcong1-57c90]: releasing new version... 
+[debug] [2026-11-30T05:39:01.112Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:39:01.112Z] Checked if tokens are valid: true, expires at: 1796020732643
+[debug] [2026-11-30T05:39:01.113Z] >>> [apiv2][query] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases versionName=projects%2Fchamcong1-57c90%2Fsites%2Fchamcong1-57c90%2Fversions%2F44034d5f8284a271
+[debug] [2026-11-30T05:39:01.113Z] >>> [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases {}
+[debug] [2026-11-30T05:39:02.064Z] <<< [apiv2][status] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases 200
+[debug] [2026-11-30T05:39:02.064Z] <<< [apiv2][body] POST https://firebasehosting.googleapis.com/v1beta1/projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases {"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases/1796017140874000","version":{"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271","status":"FINALIZED","config":{},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-30T05:38:56.680446Z","createUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"},"finalizeTime":"2026-11-30T05:39:00.664458Z","finalizeUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"}},"type":"DEPLOY","releaseTime":"2026-11-30T05:39:00.874Z","releaseUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"}}
+[debug] [2026-11-30T05:39:02.064Z] [hosting] release: {"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/channels/live/releases/1796017140874000","version":{"name":"projects/chamcong1-57c90/sites/chamcong1-57c90/versions/44034d5f8284a271","status":"FINALIZED","config":{},"labels":{"deployment-tool":"cli-firebase"},"createTime":"2026-11-30T05:38:56.680446Z","createUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"},"finalizeTime":"2026-11-30T05:39:00.664458Z","finalizeUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"}},"type":"DEPLOY","releaseTime":"2026-11-30T05:39:00.874Z","releaseUser":{"email":"quanghuymku233@gmail.com","imageUrl":"https://lh3.googleusercontent.com/a/ACg8ocI4SCPtLsAaq8B_0AIVWido-RxLoEwgd76X13c_eq3nlyQMy7-u"}}
+[info] +  hosting[chamcong1-57c90]: release complete 
+[info] 
+[info] +  Deploy complete! 
+[info] 
+[info] Project Console: https://console.firebase.google.com/project/chamcong1-57c90/overview
+[info] Hosting URL: https://chamcong1-57c90.web.app

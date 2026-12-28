@@ -7037,6 +7037,15 @@ th {
 
             </div>
 
+            <section class="content-card" style="margin: 16px 0 20px;">
+                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Chụp ảnh tại nơi làm việc hoặc chọn ảnh có sẵn. Mỗi lần vào/ra cần một ảnh.</p></div></div>
+                <input id="attendancePhotoInput" type="file" accept="image/*" capture="user" class="hidden" aria-label="Chụp hoặc chọn ảnh chấm công">
+                <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+                    <img id="attendancePhotoPreview" class="hidden" alt="Ảnh xác nhận chấm công" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;">
+                    <small id="attendancePhotoStatus" role="status" style="color:#64748b;">Bấm chấm công vào/ra để chụp hoặc chọn ảnh.</small>
+                </div>
+            </section>
+
             <section class="content-card" style="margin-bottom: 20px;">
                 <div class="card-header"><div><h3>V&#7883; tr&#237; ch&#7845;m c&#244;ng</h3><p>Ch&#7881; ch&#7845;m c&#244;ng &#273;&#432;&#7907;c khi b&#7841;n &#7903; trong khu v&#7921;c GPS do qu&#7843;n tr&#7883; vi&#234;n thi&#7871;t l&#7853;p.</p></div></div>
                 <p id="attendanceGeofenceStatus" role="status" style="margin: 0; color: #475569;">&#272;ang ki&#7875;m tra v&#7883; tr&#237; GPS&#8230;</p>
@@ -8349,7 +8358,7 @@ const workTimeAuth = firebase.auth();
 
 // ============================================================
 // 4. AUTH PERSISTENCE
-// No persistence: sign-in is cleared when the page reloads.
+// Keep the session across reloads; signing out clears it.
 // ============================================================
 
 const persistenceReady =
@@ -8448,6 +8457,7 @@ const ATTENDANCE_GPS_FIX_MAX_AGE_MS = 60 * 1000;
 let currentPage = "dashboard";
 let adminPayrollPrintData = null;
 let attendanceActionInProgress = false;
+let pendingAttendancePhotoAction = "";
 
 let attendanceListener = null;
 const FIRESTORE_AVATAR_PREFIX = "firestore-avatar:";
@@ -8737,10 +8747,7 @@ function setupBasicEvents() {
 
     if (checkInBtn) {
 
-        checkInBtn.addEventListener(
-            "click",
-            checkIn
-        );
+        checkInBtn.addEventListener("click", () => requestAttendancePhoto("checkIn"));
     }
 
 
@@ -8749,10 +8756,38 @@ function setupBasicEvents() {
 
     if (checkOutBtn) {
 
-        checkOutBtn.addEventListener(
-            "click",
-            checkOut
-        );
+        checkOutBtn.addEventListener("click", () => requestAttendancePhoto("checkOut"));
+    }
+
+    const attendancePhotoInput = $("attendancePhotoInput");
+    if (attendancePhotoInput) {
+        attendancePhotoInput.addEventListener("change", async () => {
+            const file = attendancePhotoInput.files?.[0];
+            const status = $("attendancePhotoStatus");
+            const preview = $("attendancePhotoPreview");
+            if (!file) return;
+            if (!file.type.startsWith("image/")) {
+                if (status) status.textContent = "Vui lòng chọn tệp ảnh.";
+                attendancePhotoInput.value = "";
+                return;
+            }
+            if (file.size > 12 * 1024 * 1024) {
+                if (status) status.textContent = "Ảnh cần nhỏ hơn 12 MB.";
+                attendancePhotoInput.value = "";
+                return;
+            }
+            if (preview) {
+                if (preview.dataset.objectUrl) URL.revokeObjectURL(preview.dataset.objectUrl);
+                preview.src = URL.createObjectURL(file);
+                preview.dataset.objectUrl = preview.src;
+                preview.classList.remove("hidden");
+            }
+            if (status) status.textContent = `Đã chọn ảnh: ${file.name}`;
+            const action = pendingAttendancePhotoAction;
+            pendingAttendancePhotoAction = "";
+            attendancePhotoInput.value = "";
+            if (action) await (action === "checkIn" ? checkIn(file) : checkOut(file));
+        });
     }
 
     const attendanceGeofenceForm =
@@ -11370,7 +11405,38 @@ async function saveAttendanceGeofence(event) {
    CHECK IN
 ===================================================== */
 
-async function checkIn() {
+function requestAttendancePhoto(action) {
+    if (attendanceActionInProgress) return;
+    const input = $("attendancePhotoInput");
+    if (!input) return;
+    pendingAttendancePhotoAction = action;
+    input.click();
+}
+
+async function uploadAttendancePhoto(file, dateKey, shift, action) {
+    if (!storage || !currentUser || !file) throw new Error("Không thể tải ảnh chấm công lên.");
+    let uploadBlob = file;
+    try {
+        const bitmap = await createImageBitmap(file);
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close?.();
+        uploadBlob = await new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("Không xử lý được ảnh.")), "image/jpeg", 0.82));
+    } catch (error) {
+        if (error?.message === "Không xử lý được ảnh.") throw error;
+        console.warn("Không nén được ảnh chấm công, sẽ tải ảnh gốc:", error);
+    }
+    const safeDate = String(dateKey).replace(/[^0-9-]/g, "");
+    const path = `attendance-photos/${currentUser.uid}/${safeDate}_${shift}_${action}_${Date.now()}.jpg`;
+    const snapshot = await storage.ref(path).put(uploadBlob, { contentType: "image/jpeg" });
+    return snapshot.ref.getDownloadURL();
+}
+
+async function checkIn(photoFile) {
 
     if (
         !currentUser ||
@@ -11411,8 +11477,10 @@ async function checkIn() {
             return;
         }
 
+        if (!photoFile) return;
         const checkInLocation = await verifyAttendanceLocation();
         if (!checkInLocation) return;
+        const checkInPhoto = await uploadAttendancePhoto(photoFile, dateKey, shift.key, "check-in");
 
         await ref.set({
             uid: currentUser.uid,
@@ -11424,6 +11492,7 @@ async function checkIn() {
             workUnits: 1,
             checkIn: firebase.database.ServerValue.TIMESTAMP,
             checkInLocation,
+            checkInPhoto,
             updatedAt: firebase.database.ServerValue.TIMESTAMP
         });
 
@@ -11456,7 +11525,7 @@ async function checkIn() {
    CHECK OUT
 ===================================================== */
 
-async function checkOut() {
+async function checkOut(photoFile) {
 
     if (
         !currentUser ||
@@ -11506,25 +11575,22 @@ async function checkOut() {
             return;
         }
 
+        if (!photoFile) return;
         const checkOutLocation = await verifyAttendanceLocation();
         if (!checkOutLocation) return;
+        const checkOutPhoto = await uploadAttendancePhoto(photoFile, dateKey, shift.key, "check-out");
 
 
-        await ref.child("checkOut").set(firebase.database.ServerValue.TIMESTAMP);
-        let savedCheckOutLocation = true;
-        try {
-            await ref.child("checkOutLocation").set(checkOutLocation);
-        } catch (locationError) {
-            savedCheckOutLocation = false;
-            console.error("Could not save check-out location:", locationError);
-        }
+        await ref.update({
+            checkOut: firebase.database.ServerValue.TIMESTAMP,
+            checkOutPhoto,
+            checkOutLocation
+        });
 
 
         showToast(
-            savedCheckOutLocation
-                ? "Chấm công ra thành công."
-                : "Đã chấm công ra nhưng chưa lưu được vị trí; vui lòng báo quản trị viên.",
-            savedCheckOutLocation ? "success" : "error"
+            "Chấm công ra thành công.",
+            "success"
         );
 
 
@@ -13558,6 +13624,8 @@ async function loadAdminAttendance() {
                         <div class="attendance-address-cell">
                             ${renderAdminAttendanceAddress(record?.checkInLocation, "Vào", { uid: user.uid, attendanceKey, locationField: "checkInLocation" })}
                             ${renderAdminAttendanceAddress(record?.checkOutLocation, "Ra", { uid: user.uid, attendanceKey, locationField: "checkOutLocation" })}
+                            ${record?.checkInPhoto ? `<a href="${escapeHtml(record.checkInPhoto)}" target="_blank" rel="noopener noreferrer">Ảnh vào</a>` : ""}
+                            ${record?.checkOutPhoto ? `<a href="${escapeHtml(record.checkOutPhoto)}" target="_blank" rel="noopener noreferrer">Ảnh ra</a>` : ""}
                         </div>
                     `;
                     const resetAction = recordIndex === 0 && hasAttendanceForDate
@@ -18708,6 +18776,197 @@ input[type="reset"]:disabled {
     }
 }
 
+/* Mobile layout and attendance table adaptation. */
+@media (min-width: 821px) {
+    .main-content {
+        padding: clamp(24px, 3vw, 42px);
+    }
+}
+
+@media (max-width: 820px) {
+    html,
+    body {
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+
+    .main-content {
+        width: 100%;
+        min-width: 0;
+        padding: 18px 16px 28px;
+    }
+
+    .page-header {
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 18px;
+    }
+
+    .page-header h1 {
+        font-size: clamp(20px, 5vw, 25px);
+        line-height: 1.25;
+    }
+
+    .page-content,
+    .content-card {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .table-container,
+    .table-wrapper,
+    .salary-advance-table-wrap,
+    .my-payroll-table-wrap {
+        max-width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+}
+
+@media (max-width: 600px) {
+    .main-content {
+        padding: 14px 12px 24px;
+    }
+
+    .mobile-header {
+        height: 58px;
+        padding-inline: 12px;
+    }
+
+    .page-header {
+        margin-bottom: 14px;
+    }
+
+    .content-card {
+        padding: 16px;
+        border-radius: 14px;
+    }
+
+    .card-header h3 {
+        font-size: 17px;
+        line-height: 1.35;
+    }
+
+    .attendance-hero {
+        padding: 20px 16px;
+        border-radius: 18px;
+    }
+
+    .attendance-clock span {
+        font-size: clamp(34px, 10vw, 42px);
+    }
+
+    .attendance-button {
+        min-height: 64px;
+        padding: 13px;
+        font-size: 16px;
+    }
+
+    #attendanceGeofenceStatus,
+    #myAttendanceAddressStatus {
+        overflow-wrap: anywhere;
+        line-height: 1.55;
+        font-size: 15px !important;
+    }
+
+    input,
+    select,
+    textarea {
+        max-width: 100%;
+    }
+}
+
+@media (max-width: 760px) {
+    #page-adminAttendance .table-container {
+        overflow: visible;
+        padding: 0 12px 14px;
+    }
+
+    #page-adminAttendance table {
+        display: block;
+        width: 100%;
+        min-width: 0;
+        table-layout: auto;
+    }
+
+    #page-adminAttendance thead {
+        display: none;
+    }
+
+    #page-adminAttendance tbody {
+        display: grid;
+        gap: 12px;
+    }
+
+    #page-adminAttendance tbody tr {
+        display: block;
+        overflow: hidden;
+        border: 1px solid #e2e8f0;
+        border-radius: 12px;
+        background: #fff;
+        box-shadow: 0 3px 10px rgba(15, 23, 42, .04);
+    }
+
+    #page-adminAttendance tbody td {
+        display: grid;
+        grid-template-columns: minmax(76px, 28%) minmax(0, 1fr);
+        align-items: start;
+        gap: 10px;
+        width: 100% !important;
+        height: auto;
+        min-height: 40px;
+        padding: 10px 12px;
+        border-right: 0;
+        border-bottom: 1px solid #edf2f7;
+        text-align: left !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        font-size: 12px;
+    }
+
+    #page-adminAttendance tbody td::before {
+        color: #64748b;
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: .03em;
+        text-transform: uppercase;
+    }
+
+    #page-adminAttendance tbody td:nth-child(1)::before { content: "Ngày"; }
+    #page-adminAttendance tbody td:nth-child(2)::before { content: "Nhân viên"; }
+    #page-adminAttendance tbody td:nth-child(3)::before { content: "Email"; }
+    #page-adminAttendance tbody td:nth-child(4)::before { content: "Ca"; }
+    #page-adminAttendance tbody td:nth-child(5)::before { content: "Giờ vào"; }
+    #page-adminAttendance tbody td:nth-child(6)::before { content: "Giờ ra"; }
+    #page-adminAttendance tbody td:nth-child(7)::before { content: "Địa chỉ"; }
+    #page-adminAttendance tbody td:nth-child(8)::before { content: "Trạng thái"; }
+    #page-adminAttendance tbody td:nth-child(9)::before { content: "Thao tác"; }
+
+    #page-adminAttendance tbody td:last-child {
+        border-bottom: 0;
+    }
+
+    #page-adminAttendance .attendance-row-actions {
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        gap: 7px;
+    }
+
+    #page-adminAttendance td:nth-child(9) .btn {
+        min-height: 36px;
+        padding: 7px 10px;
+        font-size: 11px;
+    }
+
+    #page-adminAttendance tbody td:only-child {
+        display: block;
+    }
+
+    #page-adminAttendance tbody td:only-child::before {
+        content: none;
+    }
+}
+
 #payrollPrintArea {
     display: none;
 }
@@ -18722,68 +18981,7 @@ input[type="reset"]:disabled {
         display: none !important;
     }
 
-    
-/* Mobile layout and attendance table adaptation. */
-@media (min-width: 821px) { .main-content { padding: clamp(24px, 3vw, 42px); } }
-@media (max-width: 820px) {
- html, body { max-width:100%; overflow-x:hidden; }
- .main-content { width:100%; min-width:0; padding:18px 16px 28px; }
- .page-header { gap:12px; flex-wrap:wrap; margin-bottom:18px; }
- .page-header h1 { font-size:clamp(20px,5vw,25px); line-height:1.25; }
- .page-content, .content-card { min-width:0; max-width:100%; }
- .table-container, .table-wrapper, .salary-advance-table-wrap, .my-payroll-table-wrap {
-  max-width:100%; overflow-x:auto; -webkit-overflow-scrolling:touch;
- }
-}
-@media (max-width: 600px) {
- .main-content { padding:14px 12px 24px; }
- .mobile-header { height:58px; padding-inline:12px; }
- .page-header { margin-bottom:14px; }
- .content-card { padding:16px; border-radius:14px; }
- .card-header h3 { font-size:17px; line-height:1.35; }
- .attendance-hero { padding:20px 16px; border-radius:18px; }
- .attendance-clock span { font-size:clamp(34px,10vw,42px); }
- .attendance-button { min-height:64px; padding:13px; font-size:16px; }
- #attendanceGeofenceStatus, #myAttendanceAddressStatus {
-  overflow-wrap:anywhere; line-height:1.55; font-size:15px !important;
- }
- input, select, textarea { max-width:100%; }
-}
-@media (max-width: 760px) {
- #page-adminAttendance .table-container { overflow:visible; padding:0 12px 14px; }
- #page-adminAttendance table { display:block; width:100%; min-width:0; table-layout:auto; }
- #page-adminAttendance thead { display:none; }
- #page-adminAttendance tbody { display:grid; gap:12px; }
- #page-adminAttendance tbody tr {
-  display:block; overflow:hidden; border:1px solid #e2e8f0; border-radius:12px;
-  background:#fff; box-shadow:0 3px 10px rgba(15,23,42,.04);
- }
- #page-adminAttendance tbody td {
-  display:grid; grid-template-columns:minmax(76px,28%) minmax(0,1fr); align-items:start;
-  gap:10px; width:100% !important; height:auto; min-height:40px; padding:10px 12px;
-  border-right:0; border-bottom:1px solid #edf2f7; text-align:left !important;
-  white-space:normal; overflow-wrap:anywhere; font-size:12px;
- }
- #page-adminAttendance tbody td::before {
-  color:#64748b; font-size:10px; font-weight:800; letter-spacing:.03em; text-transform:uppercase;
- }
- #page-adminAttendance tbody td:nth-child(1)::before { content:"Ngày"; }
- #page-adminAttendance tbody td:nth-child(2)::before { content:"Nhân viên"; }
- #page-adminAttendance tbody td:nth-child(3)::before { content:"Email"; }
- #page-adminAttendance tbody td:nth-child(4)::before { content:"Ca"; }
- #page-adminAttendance tbody td:nth-child(5)::before { content:"Giờ vào"; }
- #page-adminAttendance tbody td:nth-child(6)::before { content:"Giờ ra"; }
- #page-adminAttendance tbody td:nth-child(7)::before { content:"Địa chỉ"; }
- #page-adminAttendance tbody td:nth-child(8)::before { content:"Trạng thái"; }
- #page-adminAttendance tbody td:nth-child(9)::before { content:"Thao tác"; }
- #page-adminAttendance tbody td:last-child { border-bottom:0; }
- #page-adminAttendance .attendance-row-actions { justify-content:flex-start; flex-wrap:wrap; gap:7px; }
- #page-adminAttendance td:nth-child(9) .btn { min-height:36px; padding:7px 10px; font-size:11px; }
- #page-adminAttendance tbody td:only-child { display:block; }
- #page-adminAttendance tbody td:only-child::before { content:none; }
-}
-
-#payrollPrintArea {
+    #payrollPrintArea {
         display: block !important;
         position: absolute;
         inset: 0;
