@@ -7038,11 +7038,10 @@ th {
             </div>
 
             <section class="content-card" style="margin: 16px 0 20px;">
-                <div class="card-header"><div><h3>Ảnh xác nhận chấm công ra</h3><p>Chỉ chụp ảnh khi chấm công ra. Ngày giờ tại thời điểm chụp sẽ hiện trên màn hình và được ghi trực tiếp lên ảnh. Mỗi ca có một lượt vào và một lượt ra.</p></div></div>
-                <input id="attendancePhotoInput" type="file" accept="image/*" class="hidden" aria-label="Chọn ảnh chấm công">
+                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Chụp ảnh trực tiếp bằng camera khi chấm công vào và ra. Ngày giờ lúc chụp được ghi lên ảnh.</p></div></div>
                 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
                     <img id="attendancePhotoPreview" class="hidden" alt="Ảnh xác nhận chấm công" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;">
-                    <small id="attendancePhotoStatus" role="status" style="color:#64748b;">Ảnh sẽ được yêu cầu khi bấm chấm công ra.</small>
+                    <small id="attendancePhotoStatus" role="status" style="color:#64748b;">Cần chụp ảnh trực tiếp bằng camera khi chấm công vào và ra.</small>
                 </div>
             </section>
 
@@ -7057,7 +7056,6 @@ th {
                         <p id="attendanceCameraError" role="status" class="attendance-camera-error hidden"></p>
                     </div>
                     <div class="attendance-camera-actions">
-                        <button type="button" id="attendanceCameraUploadBtn" class="btn btn-secondary">Chọn ảnh có sẵn</button>
                         <div>
                             <button type="button" id="attendanceCameraCancelBtn" class="btn btn-secondary">Hủy</button>
                             <button type="button" id="attendanceCameraCaptureBtn" class="btn btn-primary" disabled>Chụp ảnh</button>
@@ -8788,10 +8786,8 @@ function setupBasicEvents() {
         $("checkInBtn");
 
     if (checkInBtn) {
-
-        checkInBtn.addEventListener("click", checkIn);
+        checkInBtn.addEventListener("click", () => requestAttendancePhoto("checkIn"));
     }
-
 
     const checkOutBtn =
         $("checkOutBtn");
@@ -8804,12 +8800,7 @@ function setupBasicEvents() {
     $("attendanceCameraCaptureBtn")?.addEventListener("click", captureAttendancePhoto);
     $("attendanceCameraCancelBtn")?.addEventListener("click", () => closeAttendanceCamera());
     $("attendanceCameraCloseBtn")?.addEventListener("click", () => closeAttendanceCamera());
-    $("attendanceCameraUploadBtn")?.addEventListener("click", function () {
-        closeAttendanceCamera(true);
-        $("attendancePhotoInput")?.click();
-    });
     $("attendanceCameraDialog")?.addEventListener("cancel", () => closeAttendanceCamera());
-    $("attendancePhotoInput")?.addEventListener("change", handleAttendancePhotoUpload);
     const attendanceGeofenceForm =
         $("attendanceGeofenceForm");
     if (attendanceGeofenceForm) {
@@ -11450,13 +11441,19 @@ async function requestAttendancePhoto(action) {
         const dateKey = getAttendanceDateKey(new Date(), shift.key);
         if (!(await canPunchAttendanceShift(dateKey, shift.key))) return;
         const { record } = await getAttendanceRecordForShift(currentUser.uid, dateKey, shift.key);
-        if (!record?.checkIn) {
-            showToast("Bạn chưa chấm công vào ca này.", "error");
+        if (action === "checkIn" && record?.checkIn) {
+            showToast("Bạn đã chấm công vào ca này.", "info");
             return;
         }
-        if (record.checkOut) {
-            showToast("Bạn đã chấm công ra ca này.", "info");
-            return;
+        if (action === "checkOut") {
+            if (!record?.checkIn) {
+                showToast("Bạn chưa chấm công vào ca này.", "error");
+                return;
+            }
+            if (record.checkOut) {
+                showToast("Bạn đã chấm công ra ca này.", "info");
+                return;
+            }
         }
         pendingAttendancePhotoAction = action;
         await openAttendanceCamera(action);
@@ -11518,7 +11515,12 @@ async function openAttendanceCamera(action) {
     } catch (cameraError) {
         console.error("Attendance camera error:", cameraError);
         if (error) {
-            error.textContent = "Không mở được camera. Hãy cho phép quyền camera hoặc bấm “Chọn ảnh có sẵn”; ngày giờ vẫn sẽ được ghi lên ảnh lúc bạn chọn.";
+            const cameraMessage = cameraError?.name === "NotAllowedError" || cameraError?.name === "PermissionDeniedError"
+                ? "Bạn cần cho phép trình duyệt sử dụng camera để chấm công."
+                : cameraError?.name === "NotFoundError"
+                    ? "Không tìm thấy camera trên thiết bị này."
+                    : "Không mở được camera. Hãy kiểm tra quyền camera và mở trang bằng HTTPS.";
+            error.textContent = cameraMessage;
             error.classList.remove("hidden");
         }
     }
@@ -11595,44 +11597,6 @@ async function captureAttendancePhoto() {
     }
 }
 
-async function handleAttendancePhotoUpload(event) {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    const action = pendingAttendancePhotoAction;
-    if (!file || !action) return;
-    if (!file.type.startsWith("image/")) {
-        showToast("Vui lòng chọn tệp ảnh.", "error");
-        input.value = "";
-        return;
-    }
-    if (file.size > 12 * 1024 * 1024) {
-        showToast("Ảnh cần nhỏ hơn 12 MB.", "error");
-        input.value = "";
-        return;
-    }
-    try {
-        const capturedAt = new Date();
-        const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-        const context = canvas.getContext("2d");
-        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        bitmap.close?.();
-        drawAttendancePhotoStamp(context, canvas.width, canvas.height, action, capturedAt);
-        const stampedFile = await attendanceCanvasToFile(canvas, action, capturedAt);
-        pendingAttendancePhotoAction = "";
-        input.value = "";
-        showAttendancePhotoPreview(stampedFile, capturedAt);
-        await (action === "checkIn" ? checkIn(stampedFile) : checkOut(stampedFile));
-    } catch (error) {
-        console.error("Attendance image stamping error:", error);
-        showToast(error.message || "Không xử lý được ảnh chấm công.", "error");
-        input.value = "";
-    }
-}
-
 function showAttendancePhotoPreview(file, capturedAt) {
     const preview = $("attendancePhotoPreview");
     const status = $("attendancePhotoStatus");
@@ -11645,8 +11609,8 @@ function showAttendancePhotoPreview(file, capturedAt) {
     if (status) status.textContent = "Ảnh có dấu thời gian " + capturedAt.toLocaleString("vi-VN", { hour12: false });
 }
 
-async function uploadAttendancePhoto(file, dateKey, shift, action) {
-    if (!storage || !currentUser || !file) throw new Error("Không thể tải ảnh chấm công lên.");
+async function prepareAttendancePhoto(file) {
+    if (!currentUser || !file) throw new Error("Không thể xử lý ảnh chấm công.");
     let uploadBlob = file;
     try {
         const bitmap = await createImageBitmap(file);
@@ -11662,13 +11626,19 @@ async function uploadAttendancePhoto(file, dateKey, shift, action) {
         if (error?.message === "Không xử lý được ảnh.") throw error;
         console.warn("Không nén được ảnh chấm công, sẽ tải ảnh gốc:", error);
     }
-    const safeDate = String(dateKey).replace(/[^0-9-]/g, "");
-    const path = `attendance-photos/${currentUser.uid}/${safeDate}_${shift}_${action}_${Date.now()}.jpg`;
-    const snapshot = await storage.ref(path).put(uploadBlob, { contentType: "image/jpeg" });
-    return snapshot.ref.getDownloadURL();
+    const imageData = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error("Không đọc được ảnh chấm công."));
+        reader.readAsDataURL(uploadBlob);
+    });
+    if (typeof imageData !== "string" || imageData.length > 4 * 1024 * 1024) {
+        throw new Error("Ảnh chấm công quá lớn. Hãy chụp lại ảnh rõ nét hơn.");
+    }
+    return imageData;
 }
 
-async function checkIn() {
+async function checkIn(photoFile) {
 
     if (
         !currentUser ||
@@ -11712,6 +11682,11 @@ async function checkIn() {
 
         const checkInLocation = await verifyAttendanceLocation();
         if (!checkInLocation) return;
+        if (!photoFile) {
+            showToast("Vui lòng chụp ảnh trực tiếp để chấm công.", "error");
+            return;
+        }
+        const checkInPhoto = await prepareAttendancePhoto(photoFile);
         if (!(await canPunchAttendanceShift(dateKey, shift.key))) return;
 
         await ref.set({
@@ -11723,6 +11698,7 @@ async function checkIn() {
             shiftName: shift.name,
             workUnits: 1,
             checkIn: firebase.database.ServerValue.TIMESTAMP,
+            checkInPhoto,
             checkInLocation,
             updatedAt: firebase.database.ServerValue.TIMESTAMP
         });
@@ -11810,7 +11786,7 @@ async function checkOut(photoFile) {
         if (!photoFile) return;
         const checkOutLocation = await verifyAttendanceLocation();
         if (!checkOutLocation) return;
-        const checkOutPhoto = await uploadAttendancePhoto(photoFile, dateKey, shift.key, "check-out");
+        const checkOutPhoto = await prepareAttendancePhoto(photoFile);
         if (!(await canPunchAttendanceShift(dateKey, shift.key))) return;
 
 
@@ -18282,7 +18258,13 @@ function getFirebaseErrorMessage(
             "Đã hủy tải ảnh.",
 
         "storage/quota-exceeded":
-            "Firebase Storage đã vượt giới hạn dung lượng."
+            "Firebase Storage đã vượt giới hạn dung lượng.",
+
+        "storage/bucket-not-found":
+            "Không tìm thấy Firebase Storage bucket. Hãy kiểm tra bucket trong Firebase Console và cấu hình storageBucket.",
+
+        "storage/unknown":
+            "Firebase Storage gặp lỗi máy chủ. Hãy kiểm tra Storage đã được khởi tạo trong Firebase Console, bucket đang hoạt động và Storage Rules đã triển khai."
     };
 
 
