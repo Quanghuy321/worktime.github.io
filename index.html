@@ -7038,7 +7038,7 @@ th {
             </div>
 
             <section class="content-card" style="margin: 16px 0 20px;">
-                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Ngày giờ tại thời điểm chụp sẽ hiện trên màn hình và được ghi trực tiếp lên ảnh.</p></div></div>
+                <div class="card-header"><div><h3>Ảnh xác nhận chấm công</h3><p>Ngày giờ tại thời điểm chụp sẽ hiện trên màn hình và được ghi trực tiếp lên ảnh. Tối đa 4 lần chấm công trong một ngày.</p></div></div>
                 <input id="attendancePhotoInput" type="file" accept="image/*" class="hidden" aria-label="Chọn ảnh chấm công">
                 <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
                     <img id="attendancePhotoPreview" class="hidden" alt="Ảnh xác nhận chấm công" style="width:96px;height:96px;object-fit:cover;border-radius:12px;border:1px solid #e2e8f0;">
@@ -8498,6 +8498,8 @@ let attendanceActionInProgress = false;
 let pendingAttendancePhotoAction = "";
 let attendanceCameraStream = null;
 let attendanceCameraClockTimer = null;
+let attendancePunchLimitCheckInProgress = false;
+const MAX_DAILY_ATTENDANCE_PUNCHES = 4;
 
 let attendanceListener = null;
 const FIRESTORE_AVATAR_PREFIX = "firestore-avatar:";
@@ -11427,10 +11429,45 @@ async function saveAttendanceGeofence(event) {
    CHECK IN
 ===================================================== */
 
-function requestAttendancePhoto(action) {
-    if (attendanceActionInProgress || $("attendanceCameraDialog")?.open) return;
-    pendingAttendancePhotoAction = action;
-    openAttendanceCamera(action);
+async function getTodayAttendancePunchCount(uid) {
+    if (!uid || !db) throw new Error("Không thể kiểm tra số lần chấm công hôm nay.");
+    const todayKey = formatDateKey(new Date());
+    const snapshot = await db.ref("attendance/" + uid).once("value");
+    const records = snapshot.val() || {};
+    let count = 0;
+    Object.values(records).forEach(record => {
+        if (!record || typeof record !== "object") return;
+        ["checkIn", "checkOut"].forEach(field => {
+            const timestamp = Number(record[field]);
+            if (Number.isFinite(timestamp) && timestamp > 0 && formatDateKey(new Date(timestamp)) === todayKey) count++;
+        });
+    });
+    return count;
+}
+
+async function canPunchAttendanceToday() {
+    const count = await getTodayAttendancePunchCount(currentUser?.uid);
+    if (count >= MAX_DAILY_ATTENDANCE_PUNCHES) {
+        showToast("Bạn đã đủ 4 lần chấm công trong hôm nay.", "error");
+        return false;
+    }
+    return true;
+}
+
+async function requestAttendancePhoto(action) {
+    if (attendanceActionInProgress || attendancePunchLimitCheckInProgress || $("attendanceCameraDialog")?.open) return;
+    if (!currentUser || !db) return;
+    attendancePunchLimitCheckInProgress = true;
+    try {
+        if (!(await canPunchAttendanceToday())) return;
+        pendingAttendancePhotoAction = action;
+        await openAttendanceCamera(action);
+    } catch (error) {
+        console.error("Could not check daily attendance limit:", error);
+        showToast(error.message || "Không kiểm tra được giới hạn chấm công hôm nay.", "error");
+    } finally {
+        attendancePunchLimitCheckInProgress = false;
+    }
 }
 
 function getAttendanceCaptureLabel(action, date = new Date()) {
@@ -11651,6 +11688,7 @@ async function checkIn(photoFile) {
     const dateKey = getAttendanceDateKey(new Date(), shift.key);
 
     try {
+        if (!(await canPunchAttendanceToday())) return;
         const { ref, record: existing } =
             await getAttendanceRecordForShift(
                 currentUser.uid,
@@ -11678,6 +11716,7 @@ async function checkIn(photoFile) {
         const checkInLocation = await verifyAttendanceLocation();
         if (!checkInLocation) return;
         const checkInPhoto = await uploadAttendancePhoto(photoFile, dateKey, shift.key, "check-in");
+        if (!(await canPunchAttendanceToday())) return;
 
         await ref.set({
             uid: currentUser.uid,
@@ -11740,6 +11779,7 @@ async function checkOut(photoFile) {
     const dateKey = getAttendanceDateKey(new Date(), shift.key);
 
     try {
+        if (!(await canPunchAttendanceToday())) return;
         const { ref, record: existing } =
             await getAttendanceRecordForShift(
                 currentUser.uid,
@@ -11776,6 +11816,7 @@ async function checkOut(photoFile) {
         const checkOutLocation = await verifyAttendanceLocation();
         if (!checkOutLocation) return;
         const checkOutPhoto = await uploadAttendancePhoto(photoFile, dateKey, shift.key, "check-out");
+        if (!(await canPunchAttendanceToday())) return;
 
 
         await ref.update({
